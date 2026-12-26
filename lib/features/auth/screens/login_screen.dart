@@ -16,19 +16,32 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
+
   final AuthService _authService = AuthService();
 
   Future<void> _signInWithGoogle() async {
     if (_loading) return;
 
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+    });
 
     try {
       final googleSignIn = GoogleSignIn.instance;
-      await googleSignIn.initialize();
+
+      await googleSignIn.initialize(
+        serverClientId:
+            '288336824713-o95fjfuffq0rknddedqthvgof4s9fmnb.apps.googleusercontent.com',
+      );
 
       final googleUser = await googleSignIn.authenticate();
       final googleAuth = googleUser.authentication;
+
+      if (googleAuth.idToken == null) {
+        throw Exception(
+          'Google ID token alınmadı. OAuth konfiqurasiyasını yoxlayın.',
+        );
+      }
 
       final credential = GoogleAuthProvider.credential(
         idToken: googleAuth.idToken,
@@ -44,11 +57,17 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
     } on FirebaseAuthException catch (e) {
-      _showError(e.message ?? e.code);
+      _showError(
+        'Firebase xətası: ${e.code} - ${e.message ?? ''}',
+      );
     } catch (e) {
-      _showError('Google giriş alınmadı: $e');
+      _showError('Google girişi alınmadı: $e');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -88,7 +107,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 const Text(
                   'Hesabına daxil ol',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey, fontSize: 16),
+                  style: TextStyle(
+                    color: Colors.grey,
+                    fontSize: 16,
+                  ),
                 ),
                 const SizedBox(height: 36),
                 AuthForm(
@@ -109,17 +131,20 @@ class _LoginScreenState extends State<LoginScreen> {
                       );
                     } on FirebaseAuthException catch (e) {
                       _showError(
-                        e.message ?? 'Giriş alınmadı: ${e.code}',
+                        'Giriş xətası: ${e.code} - ${e.message ?? ''}',
                       );
-                    } catch (_) {
-                      _showError('Giriş zamanı xəta baş verdi.');
+                    } catch (e) {
+                      _showError('Giriş zamanı xəta: $e');
                     }
                   },
                 ),
                 const SizedBox(height: 18),
                 OutlinedButton.icon(
                   onPressed: _loading ? null : _signInWithGoogle,
-                  icon: const Icon(Icons.g_mobiledata, size: 30),
+                  icon: const Icon(
+                    Icons.g_mobiledata,
+                    size: 30,
+                  ),
                   label: Text(
                     _loading ? 'Gözləyin...' : 'Google ilə davam et',
                   ),
