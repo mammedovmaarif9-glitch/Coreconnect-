@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
 import '../widgets/auth_form.dart';
+import '../../../services/auth_service.dart';
 
 class RegisterScreen extends StatelessWidget {
   const RegisterScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final authService = AuthService();
+
     return Scaffold(
       appBar: AppBar(title: const Text('Qeydiyyat')),
       body: SafeArea(
@@ -32,14 +37,42 @@ class RegisterScreen extends StatelessWidget {
                 const SizedBox(height: 30),
                 AuthForm(
                   isRegister: true,
-                  onSubmit: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Qeydiyyat sistemi hələ serverə qoşulmayıb.',
+                  onSubmit: (username, email, password) async {
+                    try {
+                      await authService.register(
+                        username: username,
+                        email: email,
+                        password: password,
+                      );
+
+                      if (!context.mounted) return;
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Qeydiyyat uğurla tamamlandı!'),
                         ),
-                      ),
-                    );
+                      );
+
+                      Navigator.of(context).pop();
+                    } on FirebaseAuthException catch (e) {
+                      if (!context.mounted) return;
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            e.message ?? 'Qeydiyyat zamanı xəta baş verdi.',
+                          ),
+                        ),
+                      );
+                    } catch (_) {
+                      if (!context.mounted) return;
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Naməlum xəta baş verdi.'),
+                        ),
+                      );
+                    }
                   },
                 ),
               ],

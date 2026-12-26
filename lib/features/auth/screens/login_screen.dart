@@ -5,6 +5,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../../chat/screens/chat_list_screen.dart';
 import '../widgets/auth_form.dart';
 import 'register_screen.dart';
+import '../../../services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -15,6 +16,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
+  final AuthService _authService = AuthService();
 
   Future<void> _signInWithGoogle() async {
     if (_loading) return;
@@ -52,6 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _showError(String message) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
@@ -90,8 +93,27 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 36),
                 AuthForm(
                   isRegister: false,
-                  onSubmit: () {
-                    _showError('E-poçt ilə giriş hələ qoşulmayıb.');
+                  onSubmit: (username, email, password) async {
+                    try {
+                      await _authService.login(
+                        email: email,
+                        password: password,
+                      );
+
+                      if (!mounted) return;
+
+                      Navigator.of(context).pushReplacement(
+                        MaterialPageRoute(
+                          builder: (_) => const _AuthenticatedHome(),
+                        ),
+                      );
+                    } on FirebaseAuthException catch (e) {
+                      _showError(
+                        e.message ?? 'Giriş alınmadı: ${e.code}',
+                      );
+                    } catch (_) {
+                      _showError('Giriş zamanı xəta baş verdi.');
+                    }
                   },
                 ),
                 const SizedBox(height: 18),
@@ -99,9 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   onPressed: _loading ? null : _signInWithGoogle,
                   icon: const Icon(Icons.g_mobiledata, size: 30),
                   label: Text(
-                    _loading
-                        ? 'Gözləyin...'
-                        : 'Google ilə davam et',
+                    _loading ? 'Gözləyin...' : 'Google ilə davam et',
                   ),
                 ),
                 const SizedBox(height: 18),

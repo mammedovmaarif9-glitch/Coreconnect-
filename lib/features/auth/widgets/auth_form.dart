@@ -1,10 +1,13 @@
-
 import 'package:flutter/material.dart';
 import '../../../core/utils/validators.dart';
 
 class AuthForm extends StatefulWidget {
   final bool isRegister;
-  final VoidCallback onSubmit;
+  final Future<void> Function(
+    String username,
+    String email,
+    String password,
+  ) onSubmit;
 
   const AuthForm({
     super.key,
@@ -18,12 +21,12 @@ class AuthForm extends StatefulWidget {
 
 class _AuthFormState extends State<AuthForm> {
   final formKey = GlobalKey<FormState>();
-
   final usernameController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
   bool obscurePassword = true;
+  bool loading = false;
 
   @override
   void dispose() {
@@ -33,9 +36,19 @@ class _AuthFormState extends State<AuthForm> {
     super.dispose();
   }
 
-  void submit() {
-    if (formKey.currentState!.validate()) {
-      widget.onSubmit();
+  Future<void> submit() async {
+    if (loading || !formKey.currentState!.validate()) return;
+
+    setState(() => loading = true);
+
+    try {
+      await widget.onSubmit(
+        usernameController.text.trim(),
+        emailController.text.trim(),
+        passwordController.text,
+      );
+    } finally {
+      if (mounted) setState(() => loading = false);
     }
   }
 
@@ -92,9 +105,13 @@ class _AuthFormState extends State<AuthForm> {
           SizedBox(
             height: 52,
             child: FilledButton(
-              onPressed: submit,
+              onPressed: loading ? null : submit,
               child: Text(
-                widget.isRegister ? 'Qeydiyyatdan keç' : 'Daxil ol',
+                loading
+                    ? 'Gözləyin...'
+                    : widget.isRegister
+                        ? 'Qeydiyyatdan keç'
+                        : 'Daxil ol',
               ),
             ),
           ),

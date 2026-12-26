@@ -1,10 +1,13 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class AuthService {
-  bool _isAuthenticated = false;
-  String? _currentUserId;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  bool get isAuthenticated => _isAuthenticated;
+  bool get isAuthenticated => _auth.currentUser != null;
 
-  String? get currentUserId => _currentUserId;
+  String? get currentUserId => _auth.currentUser?.uid;
 
   Future<bool> login({
     required String email,
@@ -14,8 +17,12 @@ class AuthService {
       return false;
     }
 
-    // Real server authentication will be connected later.
-    return false;
+    await _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+
+    return true;
   }
 
   Future<bool> register({
@@ -23,18 +30,37 @@ class AuthService {
     required String email,
     required String password,
   }) async {
-    if (username.trim().isEmpty ||
-        email.trim().isEmpty ||
-        password.isEmpty) {
+    if (username.trim().isEmpty || email.trim().isEmpty || password.isEmpty) {
       return false;
     }
 
-    // Real account creation will be connected later.
-    return false;
+    final credential = await _auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+
+    final user = credential.user;
+
+    if (user == null) {
+      throw Exception('İstifadəçi hesabı yaradılmadı.');
+    }
+
+    await user.updateDisplayName(username.trim());
+
+    await _firestore.collection('users').doc(user.uid).set({
+      'uid': user.uid,
+      'username': username.trim(),
+      'email': email.trim(),
+      'createdAt': FieldValue.serverTimestamp(),
+      'photoUrl': null,
+      'phoneNumber': null,
+      'isOnline': false,
+    });
+
+    return true;
   }
 
   Future<void> logout() async {
-    _isAuthenticated = false;
-    _currentUserId = null;
+    await _auth.signOut();
   }
 }
