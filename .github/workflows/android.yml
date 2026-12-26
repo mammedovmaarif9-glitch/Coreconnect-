@@ -30,6 +30,12 @@ jobs:
           flutter-version: '3.50.4'
           cache: true
 
+      - name: Configure Firebase
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          echo "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+
       - name: Get dependencies
         run: flutter pub get
 
