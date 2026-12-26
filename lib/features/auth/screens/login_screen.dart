@@ -1,9 +1,61 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+import '../../chat/screens/chat_list_screen.dart';
 import '../widgets/auth_form.dart';
 import 'register_screen.dart';
 
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  bool _loading = false;
+
+  Future<void> _signInWithGoogle() async {
+    if (_loading) return;
+
+    setState(() => _loading = true);
+
+    try {
+      final googleSignIn = GoogleSignIn.instance;
+      await googleSignIn.initialize();
+
+      final googleUser = await googleSignIn.authenticate();
+      final googleAuth = googleUser.authentication;
+
+      final credential = GoogleAuthProvider.credential(
+        idToken: googleAuth.idToken,
+      );
+
+      await FirebaseAuth.instance.signInWithCredential(credential);
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => const _AuthenticatedHome(),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      _showError(e.message ?? e.code);
+    } catch (e) {
+      _showError('Google giriş alınmadı: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,23 +85,24 @@ class LoginScreen extends StatelessWidget {
                 const Text(
                   'Hesabına daxil ol',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.grey,
-                    fontSize: 16,
-                  ),
+                  style: TextStyle(color: Colors.grey, fontSize: 16),
                 ),
                 const SizedBox(height: 36),
                 AuthForm(
                   isRegister: false,
                   onSubmit: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Giriş sistemi hələ qoşulmayıb.',
-                        ),
-                      ),
-                    );
+                    _showError('E-poçt ilə giriş hələ qoşulmayıb.');
                   },
+                ),
+                const SizedBox(height: 18),
+                OutlinedButton.icon(
+                  onPressed: _loading ? null : _signInWithGoogle,
+                  icon: const Icon(Icons.g_mobiledata, size: 30),
+                  label: Text(
+                    _loading
+                        ? 'Gözləyin...'
+                        : 'Google ilə davam et',
+                  ),
                 ),
                 const SizedBox(height: 18),
                 TextButton(
@@ -70,6 +123,18 @@ class LoginScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AuthenticatedHome extends StatelessWidget {
+  const _AuthenticatedHome();
+
+  @override
+  Widget build(BuildContext context) {
+    return ChatListScreen(
+      currentLanguage: 'az',
+      onLanguageChanged: (_) {},
     );
   }
 }

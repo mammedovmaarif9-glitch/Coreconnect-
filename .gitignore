@@ -32,3 +32,6 @@ Thumbs.db
 
 # Logs
 *.log
+/CoreConnect/
+
+/android/app/google-services.json

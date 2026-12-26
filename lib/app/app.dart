@@ -1,10 +1,9 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme/app_theme.dart';
-import '../features/chat/screens/chat_list_screen.dart';
+import '../features/auth/screens/login_screen.dart';
 
 class CoreConnectApp extends StatefulWidget {
   const CoreConnectApp({super.key});
@@ -62,10 +61,7 @@ class _CoreConnectAppState extends State<CoreConnectApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: ChatListScreen(
-        currentLanguage: _locale.languageCode,
-        onLanguageChanged: changeLanguage,
-      ),
+      home: const LoginScreen(),
     );
   }
 }
