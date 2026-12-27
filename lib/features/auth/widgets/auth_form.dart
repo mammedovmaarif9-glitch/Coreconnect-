@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/utils/validators.dart';
 
 class AuthForm extends StatefulWidget {
   final bool isRegister;
+
   final Future<void> Function(
     String username,
     String email,
@@ -52,6 +54,39 @@ class _AuthFormState extends State<AuthForm> {
     }
   }
 
+  Future<void> resetPassword() async {
+    final email = emailController.text.trim();
+
+    if (email.isEmpty || Validators.email(email) != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Əvvəlcə düzgün email ünvanını daxil et.'),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(
+        email: email,
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Şifrə bərpa linki email ünvanına göndərildi.'),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Firebase xətası: ${e.message}')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Form(
@@ -83,7 +118,10 @@ class _AuthFormState extends State<AuthForm> {
           TextFormField(
             controller: passwordController,
             obscureText: obscurePassword,
-            validator: Validators.password,
+            validator: widget.isRegister
+                ? Validators.password
+                : (value) =>
+                    value == null || value.isEmpty ? 'Şifrəni daxil et' : null,
             decoration: InputDecoration(
               labelText: 'Şifrə',
               prefixIcon: const Icon(Icons.lock_outline),
@@ -101,7 +139,15 @@ class _AuthFormState extends State<AuthForm> {
               ),
             ),
           ),
-          const SizedBox(height: 24),
+          if (!widget.isRegister)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: loading ? null : resetPassword,
+                child: const Text('Şifrəni unutdum?'),
+              ),
+            ),
+          const SizedBox(height: 16),
           SizedBox(
             height: 52,
             child: FilledButton(

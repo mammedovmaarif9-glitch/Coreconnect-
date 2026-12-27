@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'profile_service.dart';
+
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -22,6 +24,8 @@ class AuthService {
       password: password,
     );
 
+    await ProfileService.instance.ensureProfile();
+
     return true;
   }
 
@@ -30,7 +34,9 @@ class AuthService {
     required String email,
     required String password,
   }) async {
-    if (username.trim().isEmpty || email.trim().isEmpty || password.isEmpty) {
+    if (username.trim().isEmpty ||
+        email.trim().isEmpty ||
+        password.isEmpty) {
       return false;
     }
 
@@ -56,6 +62,8 @@ class AuthService {
       'phoneNumber': null,
       'isOnline': false,
     });
+
+    await ProfileService.instance.ensureProfile();
 
     return true;
   }

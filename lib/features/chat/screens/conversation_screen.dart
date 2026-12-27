@@ -1,8 +1,4 @@
-
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../models/chat_message.dart';
 import '../widgets/message_bubble.dart';
@@ -12,123 +8,61 @@ import '../../calls/screens/video_call_screen.dart';
 import '../../../services/chat_service.dart';
 
 class ConversationScreen extends StatefulWidget {
+  final String contactUid;
   final String contactName;
 
   const ConversationScreen({
     super.key,
+    required this.contactUid,
     required this.contactName,
   });
 
   @override
-  State<ConversationScreen> createState() =>
-      _ConversationScreenState();
+  State<ConversationScreen> createState() => _ConversationScreenState();
 }
 
 class _ConversationScreenState extends State<ConversationScreen> {
   final ChatService chatService = ChatService.instance;
 
-  List<ChatMessage> messages = [];
-  bool isLoading = true;
-
-  String get storageKey => 'chat_${widget.contactName}';
-
-  @override
-  void initState() {
-    super.initState();
-    loadChat();
-  }
-
-  Future<void> loadChat() async {
-    await chatService.loadMessages();
-
-    if (!mounted) return;
-
-    setState(() {
-      messages = chatService.messages
-          .where((message) => message.senderId == storageKey)
-          .toList();
-      isLoading = false;
-    });
-  }
-
   Future<void> sendMessage(String text) async {
-    await chatService.sendMessage(
-      senderId: storageKey,
-      text: text,
-    );
-
-    refreshMessages();
-  }
-
-  Future<void> sendMedia(
-    XFile file,
-    MessageType type,
-  ) async {
     try {
-      final directory = Directory(
-        '${Directory.systemTemp.path}/core_connect_media',
-      );
-
-      if (!await directory.exists()) {
-        await directory.create(recursive: true);
-      }
-
-      final extension = file.name.contains('.')
-          ? file.name.split('.').last
-          : 'bin';
-
-      final fileName =
-          '${DateTime.now().microsecondsSinceEpoch}.$extension';
-
-      final savedFile = await File(file.path).copy(
-        '${directory.path}/$fileName',
-      );
-
       await chatService.sendMessage(
-        senderId: storageKey,
-        text: file.name,
-        type: type,
-        filePath: savedFile.path,
+        senderId: chatService.currentUid,
+        contactUid: widget.contactUid,
+        text: text,
       );
-
-      refreshMessages();
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Media faylını saxlamaq mümkün olmadı.'),
-        ),
-      );
+      _showError(e);
     }
   }
 
-  void refreshMessages() {
-    if (!mounted) return;
-
-    setState(() {
-      messages = chatService.messages
-          .where((message) => message.senderId == storageKey)
-          .toList();
-    });
+  Future<void> deleteMessage(ChatMessage message) async {
+    try {
+      await chatService.deleteMessage(
+        contactUid: widget.contactUid,
+        messageId: message.id,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showError(e);
+    }
   }
 
-  Future<void> deleteMessage(ChatMessage message) async {
-    await chatService.deleteMessage(message.id);
-
-    if (!mounted) return;
-
-    setState(() {
-      messages.removeWhere(
-        (item) => item.id == message.id,
-      );
-    });
+  void _showError(Object error) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          error.toString().replaceFirst('Exception: ', ''),
+        ),
+      ),
+    );
   }
 
   void replyToMessage(ChatMessage message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Cavab veriləcək: ${message.text}'),
+        content: Text('Cavab: ${message.text}'),
       ),
     );
   }
@@ -202,40 +136,65 @@ class _ConversationScreenState extends State<ConversationScreen> {
       body: Column(
         children: [
           Expanded(
-            child: isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(),
-                  )
-                : messages.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Söhbətə başlamaq üçün mesaj yaz.',
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 12,
-                        ),
-                        itemCount: messages.length,
-                        itemBuilder: (context, index) {
-                          final message = messages[index];
+            child: StreamBuilder<List<ChatMessage>>(
+              stream: chatService.watchMessages(widget.contactUid),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Text('Mesajları yükləmək mümkün olmadı.'),
+                  );
+                }
 
-                          return MessageBubble(
-                            message: message,
-                            onDelete: () => deleteMessage(message),
-                            onReply: () => replyToMessage(message),
-                          );
-                        },
-                      ),
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child: CircularProgressIndicator(),
+                  );
+                }
+
+                final messages = snapshot.data ?? [];
+
+                if (messages.isEmpty) {
+                  return const Center(
+                    child: Text(
+                      'Söhbətə başlamaq üçün mesaj yaz.',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final message = messages[index];
+
+                    return MessageBubble(
+                      message: message,
+                      onDelete: message.isMine
+                          ? () => deleteMessage(message)
+                          : null,
+                      onReply: () => replyToMessage(message),
+                    );
+                  },
+                );
+              },
+            ),
           ),
           MessageInput(
             onSend: sendMessage,
-            onImageSelected: (file) {
-              sendMedia(file, MessageType.image);
+            onImageSelected: (_) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Media göndərilməsi hələ qoşulmayıb.'),
+                ),
+              );
             },
-            onVideoSelected: (file) {
-              sendMedia(file, MessageType.video);
+            onVideoSelected: (_) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Video göndərilməsi hələ qoşulmayıb.'),
+                ),
+              );
             },
           ),
         ],

@@ -1,4 +1,6 @@
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 enum MessageType {
   text,
   image,
@@ -31,32 +33,41 @@ class ChatMessage {
 
   Map<String, dynamic> toJson() {
     return {
-      'id': id,
       'senderId': senderId,
       'text': text,
-      'createdAt': createdAt.toIso8601String(),
+      'createdAt': Timestamp.fromDate(createdAt),
       'type': type.name,
-      'isMine': isMine,
       'isRead': isRead,
-      'filePath': filePath,
     };
   }
 
-  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+  factory ChatMessage.fromFirestore(
+    String id,
+    Map<String, dynamic> data,
+    String currentUid,
+  ) {
+    final timestamp = data['createdAt'];
+
+    DateTime date;
+    if (timestamp is Timestamp) {
+      date = timestamp.toDate();
+    } else if (timestamp is DateTime) {
+      date = timestamp;
+    } else {
+      date = DateTime.now();
+    }
+
     return ChatMessage(
-      id: json['id'] as String,
-      senderId: json['senderId'] as String,
-      text: json['text'] as String,
-      createdAt: DateTime.parse(
-        json['createdAt'] as String,
-      ),
+      id: id,
+      senderId: data['senderId'] as String? ?? '',
+      text: data['text'] as String? ?? '',
+      createdAt: date,
       type: MessageType.values.firstWhere(
-        (item) => item.name == json['type'],
+        (item) => item.name == data['type'],
         orElse: () => MessageType.text,
       ),
-      isMine: json['isMine'] as bool? ?? false,
-      isRead: json['isRead'] as bool? ?? false,
-      filePath: json['filePath'] as String?,
+      isMine: data['senderId'] == currentUid,
+      isRead: data['isRead'] as bool? ?? false,
     );
   }
 }

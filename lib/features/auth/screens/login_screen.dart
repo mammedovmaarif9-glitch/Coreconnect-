@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
-import '../../chat/screens/chat_list_screen.dart';
 import '../widgets/auth_form.dart';
 import 'register_screen.dart';
+import 'phone_login_screen.dart';
 import '../../../services/auth_service.dart';
+import '../../../services/profile_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,15 +17,12 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
-
   final AuthService _authService = AuthService();
 
   Future<void> _signInWithGoogle() async {
     if (_loading) return;
 
-    setState(() {
-      _loading = true;
-    });
+    setState(() => _loading = true);
 
     try {
       final googleSignIn = GoogleSignIn.instance;
@@ -38,9 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final googleAuth = googleUser.authentication;
 
       if (googleAuth.idToken == null) {
-        throw Exception(
-          'Google ID token alınmadı. OAuth konfiqurasiyasını yoxlayın.',
-        );
+        throw Exception('Google ID token alınmadı.');
       }
 
       final credential = GoogleAuthProvider.credential(
@@ -48,25 +44,14 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       await FirebaseAuth.instance.signInWithCredential(credential);
-
-      if (!mounted) return;
-
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const _AuthenticatedHome(),
-        ),
-      );
+      await ProfileService.instance.ensureProfile();
     } on FirebaseAuthException catch (e) {
-      _showError(
-        'Firebase xətası: ${e.code} - ${e.message ?? ''}',
-      );
+      _showError('Firebase xətası: ${e.code} - ${e.message ?? ''}');
     } catch (e) {
       _showError('Google girişi alınmadı: $e');
     } finally {
       if (mounted) {
-        setState(() {
-          _loading = false;
-        });
+        setState(() => _loading = false);
       }
     }
   }
@@ -76,6 +61,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
+    );
+  }
+
+  void _openPhoneLogin() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PhoneLoginScreen(),
+      ),
     );
   }
 
@@ -121,14 +115,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         email: email,
                         password: password,
                       );
-
-                      if (!mounted) return;
-
-                      Navigator.of(context).pushReplacement(
-                        MaterialPageRoute(
-                          builder: (_) => const _AuthenticatedHome(),
-                        ),
-                      );
                     } on FirebaseAuthException catch (e) {
                       _showError(
                         'Giriş xətası: ${e.code} - ${e.message ?? ''}',
@@ -141,13 +127,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 18),
                 OutlinedButton.icon(
                   onPressed: _loading ? null : _signInWithGoogle,
-                  icon: const Icon(
-                    Icons.g_mobiledata,
-                    size: 30,
-                  ),
+                  icon: const Icon(Icons.g_mobiledata, size: 30),
                   label: Text(
                     _loading ? 'Gözləyin...' : 'Google ilə davam et',
                   ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _openPhoneLogin,
+                  icon: const Icon(Icons.phone_android),
+                  label: const Text('Telefon nömrəsi ilə daxil ol'),
                 ),
                 const SizedBox(height: 18),
                 TextButton(
@@ -168,18 +157,6 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _AuthenticatedHome extends StatelessWidget {
-  const _AuthenticatedHome();
-
-  @override
-  Widget build(BuildContext context) {
-    return ChatListScreen(
-      currentLanguage: 'az',
-      onLanguageChanged: (_) {},
     );
   }
 }

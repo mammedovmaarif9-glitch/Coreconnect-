@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -18,6 +17,10 @@ class MessageBubble extends StatelessWidget {
     this.onDelete,
     this.onReply,
   });
+
+  static const String creatorUid = 'WgsxOIvoXdXXFSNbjiwakxhVlHK2';
+
+  bool get isCreatorMessage => message.senderId == creatorUid;
 
   void showMessageOptions(BuildContext context) {
     showModalBottomSheet(
@@ -135,15 +138,13 @@ class MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final isMine = message.isMine;
 
-    final isMedia = message.type == MessageType.image ||
-        message.type == MessageType.video;
+    final isMedia =
+        message.type == MessageType.image || message.type == MessageType.video;
 
     return GestureDetector(
       onLongPress: () => showMessageOptions(context),
       child: Align(
-        alignment: isMine
-            ? Alignment.centerRight
-            : Alignment.centerLeft,
+        alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
           constraints: BoxConstraints(
             maxWidth: MediaQuery.of(context).size.width * 0.75,
@@ -168,15 +169,36 @@ class MessageBubble extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              if (isCreatorMessage)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.verified,
+                        size: 14,
+                        color: Colors.amber,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'CREATOR',
+                        style: TextStyle(
+                          color: isMine ? Colors.white : AppTheme.primary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (isMedia)
                 buildMedia()
               else
                 Text(
                   message.text,
                   style: TextStyle(
-                    color: isMine
-                        ? Colors.white
-                        : AppTheme.textPrimary,
+                    color: isMine ? Colors.white : AppTheme.textPrimary,
                     fontSize: 15,
                   ),
                 ),
@@ -187,18 +209,14 @@ class MessageBubble extends StatelessWidget {
                   Text(
                     '${message.createdAt.hour.toString().padLeft(2, '0')}:${message.createdAt.minute.toString().padLeft(2, '0')}',
                     style: TextStyle(
-                      color: isMine
-                          ? Colors.white70
-                          : AppTheme.textSecondary,
+                      color: isMine ? Colors.white70 : AppTheme.textSecondary,
                       fontSize: 10,
                     ),
                   ),
                   if (isMine) ...[
                     const SizedBox(width: 4),
                     Icon(
-                      message.isRead
-                          ? Icons.done_all
-                          : Icons.done,
+                      message.isRead ? Icons.done_all : Icons.done,
                       size: 14,
                       color: Colors.white70,
                     ),

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../core/theme/app_theme.dart';
 import '../features/auth/screens/login_screen.dart';
+import '../features/chat/screens/chat_list_screen.dart';
 
 class CoreConnectApp extends StatefulWidget {
   const CoreConnectApp({super.key});
@@ -61,7 +63,26 @@ class _CoreConnectAppState extends State<CoreConnectApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const LoginScreen(),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(
+              body: Center(
+                child: CircularProgressIndicator(),
+              ),
+            );
+          }
+
+          final user = snapshot.data;
+
+          if (user == null) {
+            return const LoginScreen();
+          }
+
+          return const ChatListScreen();
+        },
+      ),
     );
   }
 }

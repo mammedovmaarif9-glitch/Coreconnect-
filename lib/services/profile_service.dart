@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -8,14 +10,18 @@ class ProfileService {
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final Random _random = Random.secure();
 
-  String get _publicId {
-    final user = _auth.currentUser;
-    if (user == null) throw Exception('İstifadəçi daxil olmayıb.');
-    return 'CC-${user.uid}';
+  String _generatePublicId() {
+    final number = 100000 + _random.nextInt(900000);
+    return 'CC-$number';
   }
 
-  Future<void> ensureProfile() async {
+  bool _isValidPublicId(String? id) {
+    return id != null && RegExp(r'^CC-[0-9]{6}$').hasMatch(id);
+  }
+
+  Future<String> ensureProfile() async {
     final user = _auth.currentUser;
 
     if (user == null) {
@@ -25,11 +31,11 @@ class ProfileService {
     final userRef = _firestore.collection('users').doc(user.uid);
     final publicRef = _firestore.collection('publicProfiles').doc(user.uid);
 
-    final userSnapshot = await userRef.get();
-
     final username = user.displayName?.trim().isNotEmpty == true
         ? user.displayName!.trim()
         : (user.email?.split('@').first ?? 'İstifadəçi');
+
+    final userSnapshot = await userRef.get();
 
     if (!userSnapshot.exists) {
       await userRef.set({
@@ -43,20 +49,65 @@ class ProfileService {
       });
     }
 
-    final publicSnapshot = await publicRef.get();
+    for (int attempt = 0; attempt < 30; attempt++) {
+      final candidateId = _generatePublicId();
+      final result = await _firestore.runTransaction<String?>(
+        (transaction) async {
+          final profileSnapshot = await transaction.get(publicRef);
 
-    if (!publicSnapshot.exists) {
-      await publicRef.set({
-        'uid': user.uid,
-        'publicId': _publicId,
-        'username': username,
-        'photoUrl': user.photoURL,
-      });
+          final profileData = profileSnapshot.data() ?? {};
+
+          final oldId = profileData['publicId'] as String?;
+
+          final publicId = _isValidPublicId(oldId) ? oldId! : candidateId;
+
+          final actualIndexRef =
+              _firestore.collection('publicIdIndex').doc(publicId);
+
+          final indexSnapshot = await transaction.get(actualIndexRef);
+
+          if (indexSnapshot.exists) {
+            final indexData = indexSnapshot.data();
+
+            if (indexData?['uid'] != user.uid) {
+              return null;
+            }
+          } else {
+            transaction.set(actualIndexRef, {
+              'uid': user.uid,
+            });
+          }
+
+          final publicData = {
+            'uid': user.uid,
+            'publicId': publicId,
+            'username': username,
+            'photoUrl': user.photoURL,
+          };
+
+          if (profileSnapshot.exists) {
+            transaction.update(publicRef, publicData);
+          } else {
+            transaction.set(publicRef, publicData);
+          }
+
+          return publicId;
+        },
+      );
+
+      if (result != null) {
+        return result;
+      }
     }
+
+    throw Exception(
+      'Unikal ID yaratmaq mümkün olmadı. Yenidən cəhd et.',
+    );
   }
 
   Future<Map<String, dynamic>?> getMyProfile() async {
     final user = _auth.currentUser;
+
     if (user == null) return null;
 
     await ensureProfile();
@@ -95,7 +146,6 @@ class ProfileService {
   }
 
   Future<String> getMyPublicId() async {
-    await ensureProfile();
-    return _publicId;
+    return ensureProfile();
   }
 }

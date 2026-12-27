@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/profile_service.dart';
+import '../creator/screens/creator_users_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String currentLanguage;
@@ -21,11 +23,19 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  static const String creatorUid = 'WgsxOIvoXdXXFSNbjiwakxhVlHK2';
+
   final ProfileService _profileService = ProfileService.instance;
 
   Map<String, dynamic>? _profile;
   String? _publicId;
   bool _loading = true;
+
+  bool get _isCreator {
+    final user = FirebaseAuth.instance.currentUser;
+    return user?.uid == creatorUid &&
+        user?.email?.trim().toLowerCase() == 'mammedovmaarif9@gmail.com';
+  }
 
   @override
   void initState() {
@@ -61,12 +71,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _copyId() async {
     if (_publicId == null) return;
 
-    await Clipboard.setData(ClipboardData(text: _publicId!));
+    await Clipboard.setData(
+      ClipboardData(text: _publicId!),
+    );
 
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Core Connect ID kopyalandı!')),
+      const SnackBar(
+        content: Text('Core Connect ID kopyalandı!'),
+      ),
     );
   }
 
@@ -95,7 +109,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             ElevatedButton(
               onPressed: () {
-                Navigator.pop(dialogContext, controller.text.trim());
+                Navigator.pop(
+                  dialogContext,
+                  controller.text.trim(),
+                );
               },
               child: const Text('Yadda saxla'),
             ),
@@ -130,6 +147,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
         SnackBar(content: Text('Xəta: $e')),
       );
     }
+  }
+
+  Widget _creatorBadge() {
+    return const Chip(
+      avatar: Icon(
+        Icons.verified,
+        color: Colors.white,
+        size: 18,
+      ),
+      label: Text(
+        'CREATOR',
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      backgroundColor: AppTheme.primary,
+    );
   }
 
   @override
@@ -175,6 +210,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                  if (_isCreator) ...[
+                    const SizedBox(height: 8),
+                    Center(child: _creatorBadge()),
+                  ],
                   const SizedBox(height: 20),
                   Card(
                     child: ListTile(
@@ -198,6 +237,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: 'Profili redaktə et',
                     onTap: _editProfile,
                   ),
+                  if (_isCreator)
+                    _profileOption(
+                      icon: Icons.verified_user_outlined,
+                      title: 'Creator hesabı',
+                      onTap: _showCreatorSettings,
+                    ),
                   _profileOption(
                     icon: Icons.lock_outline,
                     title: 'Məxfilik və təhlükəsizlik',
@@ -259,11 +304,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         context: context,
                         applicationName: 'Core Connect',
                         applicationVersion: '1.1.4',
-                        children: const [
-                          SizedBox(height: 16),
-                          Text('Yaradan: Məmmədov Maarif'),
-                          SizedBox(height: 8),
-                          Text('Köməkçi: ChatGPT'),
+                        children: [
+                          const SizedBox(height: 16),
+                          const Text('Yaradan: Məmmədov Maarif'),
+                          if (_isCreator) ...[
+                            const SizedBox(height: 8),
+                            _creatorBadge(),
+                          ],
+                          const SizedBox(height: 8),
+                          const Text('Köməkçi: ChatGPT'),
                         ],
                       );
                     },
@@ -287,10 +336,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+
+  void _showCreatorSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const CreatorUsersScreen(),
+      ),
+    );
+  }
+
   void _showMessage(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Bu funksiya sonrakı mərhələdə qoşulacaq.'),
+        content: Text(
+          'Bu funksiya sonrakı mərhələdə qoşulacaq.',
+        ),
       ),
     );
   }
