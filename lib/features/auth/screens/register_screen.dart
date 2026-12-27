@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
 import '../widgets/auth_form.dart';
 import '../../../services/auth_service.dart';
 
@@ -60,16 +59,16 @@ class RegisterScreen extends StatelessWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            e.message ?? 'Qeydiyyat zamanı xəta baş verdi.',
+                            'Firebase xətası: ${e.code} - ${e.message ?? ''}',
                           ),
                         ),
                       );
-                    } catch (_) {
+                    } catch (e) {
                       if (!context.mounted) return;
 
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Naməlum xəta baş verdi.'),
+                        SnackBar(
+                          content: Text('Qeydiyyat xətası: $e'),
                         ),
                       );
                     }
