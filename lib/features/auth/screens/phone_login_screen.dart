@@ -104,6 +104,9 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
             await _finishLogin(result);
           } catch (e) {
+            if (mounted) {
+              setState(() => _loading = false);
+            }
             _showMessage('Giriş xətası: $e');
           }
         },

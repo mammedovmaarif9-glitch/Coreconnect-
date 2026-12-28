@@ -17,7 +17,18 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
+
   final AuthService _authService = AuthService();
+  final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+
+  late final Future<void> _googleSignInInitialization;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _googleSignInInitialization = _googleSignIn.initialize();
+  }
 
   Future<void> _signInWithGoogle() async {
     if (_loading) return;
@@ -25,14 +36,9 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
 
     try {
-      final googleSignIn = GoogleSignIn.instance;
+      await _googleSignInInitialization;
 
-      await googleSignIn.initialize(
-        serverClientId:
-            '288336824713-o95fjfuffq0rknddedqthvgof4s9fmnb.apps.googleusercontent.com',
-      );
-
-      final googleUser = await googleSignIn.authenticate();
+      final googleUser = await _googleSignIn.authenticate();
       final googleAuth = googleUser.authentication;
 
       if (googleAuth.idToken == null) {
@@ -46,7 +52,9 @@ class _LoginScreenState extends State<LoginScreen> {
       await FirebaseAuth.instance.signInWithCredential(credential);
       await ProfileService.instance.ensureProfile();
     } on FirebaseAuthException catch (e) {
-      _showError('Firebase xətası: ${e.code} - ${e.message ?? ''}');
+      _showError(
+        'Firebase xətası: ${e.code} - ${e.message ?? ''}',
+      );
     } catch (e) {
       _showError('Google girişi alınmadı: $e');
     } finally {
