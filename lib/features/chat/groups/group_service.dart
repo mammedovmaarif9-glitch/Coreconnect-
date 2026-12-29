@@ -119,6 +119,40 @@ class GroupService {
     });
   }
 
+  Future<void> sendAudioMessage({
+    required String groupId,
+    required String audioData,
+  }) async {
+    final uid = currentUid;
+    if (audioData.isEmpty) return;
+
+    final groupRef = _groups.doc(groupId);
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(groupRef);
+      if (!snapshot.exists) throw Exception('Qrup tapılmadı.');
+
+      final members = List<String>.from(snapshot.data()?['members'] ?? []);
+      if (!members.contains(uid)) {
+        throw Exception('Bu qrupa mesaj göndərmək icazən yoxdur.');
+      }
+
+      final messageRef = groupRef.collection('messages').doc();
+      transaction.set(messageRef, {
+        'senderId': uid,
+        'text': '',
+        'type': 'audio',
+        'fileUrl': audioData,
+        'createdAt': FieldValue.serverTimestamp(),
+        'isRead': false,
+      });
+      transaction.update(groupRef, {
+        'lastMessage': '🎤 Səsli mesaj',
+        'lastSenderId': uid,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
   Future<void> sendMessage({
     required String groupId,
     required String text,

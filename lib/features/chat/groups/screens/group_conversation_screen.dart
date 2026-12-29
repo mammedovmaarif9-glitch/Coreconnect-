@@ -296,6 +296,18 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
     }
   }
 
+  Future<void> _sendAudioMessage(String audioData) async {
+    try {
+      await GroupService.instance.sendAudioMessage(
+        groupId: widget.groupId,
+        audioData: audioData,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showMessage(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
   Future<void> _sendMessage(String text) async {
     if (_sending || text.trim().isEmpty) return;
 
@@ -543,6 +555,7 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
             ),
             MessageInput(
               onSend: _sendMessage,
+              onAudioReady: _sendAudioMessage,
               onImageSelected: (_) {
                 _showMessage(
                   'Qrupda şəkil göndərilməsi hələ qoşulmayıb.',

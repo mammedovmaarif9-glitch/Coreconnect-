@@ -1,5 +1,6 @@
 
 import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -33,6 +34,9 @@ class _MessageInputState extends State<MessageInput> {
   final ImagePicker picker = ImagePicker();
   bool recording = false;
   bool recordingStarted = false;
+  Timer? _recordingTimer;
+  int _recordingSeconds = 0;
+  String? _pendingAudio;
 
   void send() {
     final text = controller.text.trim();
@@ -90,10 +94,12 @@ class _MessageInputState extends State<MessageInput> {
       await VoiceMessageService.instance.startRecording(path);
       recordingStarted = true;
 
-      if (mounted) {
-        setState(() => recording = true);
-        showError('Səs yazılır... Buraxaraq göndər.');
-      }
+      _recordingSeconds = 0;
+      _recordingTimer?.cancel();
+      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() => _recordingSeconds++);
+      });
+      if (mounted) setState(() => recording = true);
     } catch (e) {
       showError('Səs yazmaq mümkün olmadı: $e');
     }
@@ -121,6 +127,39 @@ class _MessageInputState extends State<MessageInput> {
       showError('Səsli mesaj yüklənmədi: $e');
     }
   }
+
+
+  Future<void> cancelVoiceRecording() async {
+    _recordingTimer?.cancel();
+    if (recordingStarted) {
+      recordingStarted = false;
+      await VoiceMessageService.instance.cancelRecording();
+    }
+    if (mounted) {
+      setState(() {
+        recording = false;
+        _pendingAudio = null;
+        _recordingSeconds = 0;
+      });
+    }
+  }
+
+  void sendVoiceRecording() {
+    final audio = _pendingAudio;
+    if (audio == null) return;
+    if (widget.onAudioReady == null) {
+      showError('Səsli mesaj funksiyası qoşulmayıb.');
+      return;
+    }
+    widget.onAudioReady!(audio);
+    setState(() {
+      _pendingAudio = null;
+      _recordingSeconds = 0;
+    });
+  }
+
+  String get _recordingTime =>
+      '${(_recordingSeconds ~/ 60).toString().padLeft(2, '0')}:${(_recordingSeconds % 60).toString().padLeft(2, '0')}';
 
   void showError(String message) {
     if (!mounted) return;
@@ -156,6 +195,7 @@ class _MessageInputState extends State<MessageInput> {
 
   @override
   void dispose() {
+    _recordingTimer?.cancel();
     controller.dispose();
     super.dispose();
   }
@@ -184,46 +224,69 @@ class _MessageInputState extends State<MessageInput> {
               ),
             ),
             Expanded(
-              child: TextField(
-                controller: controller,
-                minLines: 1,
-                maxLines: 5,
-                textCapitalization:
-                    TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  hintText: 'Mesaj yaz...',
-                  filled: true,
-                  fillColor: const Color(0xFFF1F5F9),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 11,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-                onSubmitted: (_) => send(),
-              ),
+              child: recording
+                  ? Row(children: [
+                      const Icon(Icons.mic, color: Colors.red),
+                      const SizedBox(width: 8),
+                      Text('Yazılır  $_recordingTime',
+                          style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: 'Ləğv et',
+                        onPressed: cancelVoiceRecording,
+                        icon: const Icon(Icons.delete_outline, color: Colors.red),
+                      ),
+                    ])
+                  : _pendingAudio != null
+                      ? Row(children: [
+                          const Icon(Icons.check_circle_outline, color: Colors.green),
+                          const SizedBox(width: 8),
+                          const Expanded(child: Text('Səs mesajı hazırdır')),
+                          IconButton(
+                            tooltip: 'Ləğv et',
+                            onPressed: cancelVoiceRecording,
+                            icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          ),
+                          IconButton(
+                            tooltip: 'Səsli mesajı göndər',
+                            onPressed: sendVoiceRecording,
+                            icon: const Icon(Icons.send, color: AppTheme.primary),
+                          ),
+                        ])
+                      : TextField(
+                          controller: controller,
+                          minLines: 1,
+                          maxLines: 5,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: InputDecoration(
+                            hintText: 'Mesaj yaz...',
+                            filled: true,
+                            fillColor: const Color(0xFFF1F5F9),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(24),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                          onSubmitted: (_) => send(),
+                        ),
             ),
             const SizedBox(width: 4),
-            GestureDetector(
-              onLongPressStart: (_) => startVoiceRecording(),
-              onLongPressEnd: (_) => stopVoiceRecording(),
-              onLongPressCancel: () => stopVoiceRecording(),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: recording ? Colors.red : AppTheme.primary,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  recording ? Icons.mic : Icons.mic_none,
-                  color: Colors.white,
+            if (!recording && _pendingAudio == null)
+              GestureDetector(
+                onLongPressStart: (_) => startVoiceRecording(),
+                onLongPressEnd: (_) => stopVoiceRecording(),
+                onLongPressCancel: () => stopVoiceRecording(),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.mic_none, color: Colors.white),
                 ),
               ),
-            ),
             const SizedBox(width: 4),
             IconButton(
               tooltip: 'Göndər',
