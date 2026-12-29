@@ -67,9 +67,7 @@ class _AuthFormState extends State<AuthForm> {
     }
 
     try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(
-        email: email,
-      );
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
 
       if (!mounted) return;
 
@@ -87,6 +85,45 @@ class _AuthFormState extends State<AuthForm> {
     }
   }
 
+  InputDecoration _decoration({
+    required String label,
+    required IconData icon,
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icon, color: const Color(0xFF9B8BCB)),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: Colors.white.withValues(alpha: 0.06),
+      labelStyle: const TextStyle(color: Colors.white70),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: BorderSide(
+          color: Colors.white.withValues(alpha: 0.10),
+        ),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: const BorderSide(
+          color: Color(0xFF8B5CF6),
+          width: 1.5,
+        ),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: const BorderSide(color: Color(0xFFFF4567)),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(17),
+        borderSide: const BorderSide(
+          color: Color(0xFFFF4567),
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Form(
@@ -98,23 +135,25 @@ class _AuthFormState extends State<AuthForm> {
             TextFormField(
               controller: usernameController,
               validator: Validators.username,
-              decoration: const InputDecoration(
-                labelText: 'İstifadəçi adı',
-                prefixIcon: Icon(Icons.person_outline),
+              style: const TextStyle(color: Colors.white),
+              decoration: _decoration(
+                label: 'İstifadəçi adı',
+                icon: Icons.person_outline_rounded,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 17),
           ],
           TextFormField(
             controller: emailController,
             keyboardType: TextInputType.emailAddress,
             validator: Validators.email,
-            decoration: const InputDecoration(
-              labelText: 'Email',
-              prefixIcon: Icon(Icons.email_outlined),
+            style: const TextStyle(color: Colors.white),
+            decoration: _decoration(
+              label: 'Email ünvanı',
+              icon: Icons.email_outlined,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 17),
           TextFormField(
             controller: passwordController,
             obscureText: obscurePassword,
@@ -122,10 +161,11 @@ class _AuthFormState extends State<AuthForm> {
                 ? Validators.password
                 : (value) =>
                     value == null || value.isEmpty ? 'Şifrəni daxil et' : null,
-            decoration: InputDecoration(
-              labelText: 'Şifrə',
-              prefixIcon: const Icon(Icons.lock_outline),
-              suffixIcon: IconButton(
+            style: const TextStyle(color: Colors.white),
+            decoration: _decoration(
+              label: 'Şifrə',
+              icon: Icons.lock_outline_rounded,
+              suffix: IconButton(
                 onPressed: () {
                   setState(() {
                     obscurePassword = !obscurePassword;
@@ -135,6 +175,7 @@ class _AuthFormState extends State<AuthForm> {
                   obscurePassword
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
+                  color: Colors.white60,
                 ),
               ),
             ),
@@ -144,20 +185,59 @@ class _AuthFormState extends State<AuthForm> {
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: loading ? null : resetPassword,
-                child: const Text('Şifrəni unutdum?'),
+                child: const Text(
+                  'Şifrəni unutdum?',
+                  style: TextStyle(color: Color(0xFF22D3EE)),
+                ),
               ),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 17),
           SizedBox(
-            height: 52,
-            child: FilledButton(
-              onPressed: loading ? null : submit,
-              child: Text(
-                loading
-                    ? 'Gözləyin...'
-                    : widget.isRegister
-                        ? 'Qeydiyyatdan keç'
-                        : 'Daxil ol',
+            height: 55,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFF8B5CF6),
+                    Color(0xFF5265E8),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(17),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF8B5CF6).withValues(alpha: 0.25),
+                    blurRadius: 18,
+                    offset: const Offset(0, 7),
+                  ),
+                ],
+              ),
+              child: FilledButton(
+                onPressed: loading ? null : submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  disabledBackgroundColor: Colors.white12,
+                  shadowColor: Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(17),
+                  ),
+                ),
+                child: loading
+                    ? const SizedBox(
+                        width: 23,
+                        height: 23,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        widget.isRegister ? 'Qeydiyyatdan keç' : 'Daxil ol',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
             ),
           ),

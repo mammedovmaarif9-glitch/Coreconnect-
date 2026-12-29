@@ -19,6 +19,7 @@ class ChatMessage {
   final bool isMine;
   final bool isRead;
   final String? filePath;
+  final String? fileUrl;
 
   const ChatMessage({
     required this.id,
@@ -29,6 +30,7 @@ class ChatMessage {
     this.isMine = false,
     this.isRead = false,
     this.filePath,
+    this.fileUrl,
   });
 
   Map<String, dynamic> toJson() {
@@ -38,6 +40,7 @@ class ChatMessage {
       'createdAt': Timestamp.fromDate(createdAt),
       'type': type.name,
       'isRead': isRead,
+      'fileUrl': fileUrl,
     };
   }
 
@@ -68,6 +71,7 @@ class ChatMessage {
       ),
       isMine: data['senderId'] == currentUid,
       isRead: data['isRead'] as bool? ?? false,
+      fileUrl: data['fileUrl'] as String?,
     );
   }
 }

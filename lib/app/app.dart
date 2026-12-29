@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/screens/login_screen.dart';
 import '../features/chat/screens/chat_list_screen.dart';
+import '../features/calls/widgets/incoming_call_listener.dart';
 
 class CoreConnectApp extends StatefulWidget {
   const CoreConnectApp({super.key});
@@ -20,6 +21,7 @@ class _CoreConnectAppState extends State<CoreConnectApp> {
   @override
   void initState() {
     super.initState();
+    AppTheme.loadBackground();
     _loadLanguage();
   }
 
@@ -80,7 +82,7 @@ class _CoreConnectAppState extends State<CoreConnectApp> {
             return const LoginScreen();
           }
 
-          return const ChatListScreen();
+          return const IncomingCallListener(child: ChatListScreen());
         },
       ),
     );

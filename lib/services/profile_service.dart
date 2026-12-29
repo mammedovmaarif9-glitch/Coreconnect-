@@ -1,7 +1,9 @@
 import 'dart:math';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 
 class ProfileService {
   ProfileService._();
@@ -143,6 +145,41 @@ class ProfileService {
     await _firestore.collection('publicProfiles').doc(user.uid).update({
       'username': cleanedName,
     });
+  }
+
+  Future<String> updateProfilePhoto(File imageFile) async {
+    final user = _auth.currentUser;
+
+    if (user == null) {
+      throw Exception('İstifadəçi hesaba daxil olmayıb.');
+    }
+
+    await ensureProfile();
+
+    final storageRef = FirebaseStorage.instance
+        .ref()
+        .child('profile_photos')
+        .child(user.uid)
+        .child('avatar.jpg');
+
+    final uploadTask = await storageRef.putFile(
+      imageFile,
+      SettableMetadata(contentType: 'image/jpeg'),
+    );
+
+    final photoUrl = await uploadTask.ref.getDownloadURL();
+
+    await user.updatePhotoURL(photoUrl);
+
+    await _firestore.collection('users').doc(user.uid).update({
+      'photoUrl': photoUrl,
+    });
+
+    await _firestore.collection('publicProfiles').doc(user.uid).update({
+      'photoUrl': photoUrl,
+    });
+
+    return photoUrl;
   }
 
   Future<String> getMyPublicId() async {

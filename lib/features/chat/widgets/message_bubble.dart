@@ -1,12 +1,15 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../models/chat_message.dart';
 
-class MessageBubble extends StatelessWidget {
+class MessageBubble extends StatefulWidget {
   final ChatMessage message;
   final VoidCallback? onDelete;
   final VoidCallback? onReply;
@@ -18,9 +21,31 @@ class MessageBubble extends StatelessWidget {
     this.onReply,
   });
 
+  @override
+  State<MessageBubble> createState() => _MessageBubbleState();
+}
+
+class _MessageBubbleState extends State<MessageBubble> {
+  late final AudioPlayer _audioPlayer;
+  bool _loading = false;
+
+  ChatMessage get message => widget.message;
+
   static const String creatorUid = 'WgsxOIvoXdXXFSNbjiwakxhVlHK2';
 
   bool get isCreatorMessage => message.senderId == creatorUid;
+
+  @override
+  void initState() {
+    super.initState();
+    _audioPlayer = AudioPlayer();
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.dispose();
+    super.dispose();
+  }
 
   void showMessageOptions(BuildContext context) {
     showModalBottomSheet(
@@ -34,7 +59,7 @@ class MessageBubble extends StatelessWidget {
                 title: const Text('Cavab ver'),
                 onTap: () {
                   Navigator.pop(sheetContext);
-                  onReply?.call();
+                  widget.onReply?.call();
                 },
               ),
               ListTile(
@@ -44,7 +69,6 @@ class MessageBubble extends StatelessWidget {
                   await Clipboard.setData(
                     ClipboardData(text: message.text),
                   );
-
                   if (sheetContext.mounted) {
                     Navigator.pop(sheetContext);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -67,7 +91,7 @@ class MessageBubble extends StatelessWidget {
                   ),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    onDelete?.call();
+                    widget.onDelete?.call();
                   },
                 ),
             ],
@@ -77,57 +101,186 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
-  Widget buildMedia() {
+  Future<void> toggleAudio() async {
+    final audioData = message.fileUrl;
+    if (audioData == null || audioData.isEmpty || _loading) return;
+
+    try {
+      if (_audioPlayer.playing) {
+        await _audioPlayer.pause();
+        return;
+      }
+
+      if (_audioPlayer.processingState == ProcessingState.idle) {
+        setState(() => _loading = true);
+
+        final bytes = base64Decode(audioData);
+        final file = File(
+          '${Directory.systemTemp.path}/cc_audio_${message.id}.m4a',
+        );
+
+        await file.writeAsBytes(bytes, flush: true);
+        await _audioPlayer.setFilePath(file.path);
+
+        if (mounted) setState(() => _loading = false);
+      }
+
+      if (_audioPlayer.processingState == ProcessingState.completed) {
+        await _audioPlayer.seek(Duration.zero);
+      }
+
+      await _audioPlayer.play();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Audio açıla bilmədi: $e')),
+      );
+    }
+  }
+
+  Widget buildAudio(bool isMine) {
+    final foreground = isMine ? Colors.white : AppTheme.textPrimary;
+
+    return SizedBox(
+      width: 215,
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: toggleAudio,
+            icon: _loading
+                ? SizedBox(
+                    width: 23,
+                    height: 23,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: foreground,
+                    ),
+                  )
+                : StreamBuilder<bool>(
+                    stream: _audioPlayer.playingStream,
+                    initialData: _audioPlayer.playing,
+                    builder: (context, snapshot) => Icon(
+                      snapshot.data == true
+                          ? Icons.pause_circle_filled
+                          : Icons.play_circle_fill,
+                      size: 38,
+                      color: foreground,
+                    ),
+                  ),
+          ),
+          Expanded(
+            child: StreamBuilder<Duration>(
+              stream: _audioPlayer.positionStream,
+              builder: (context, snapshot) {
+                final position = snapshot.data ?? Duration.zero;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    StreamBuilder<Duration?>(
+                      stream: _audioPlayer.durationStream,
+                      builder: (context, durationSnapshot) {
+                        final duration = durationSnapshot.data ?? Duration.zero;
+                        final total = duration.inMilliseconds;
+                        final current = position.inMilliseconds;
+
+                        return SliderTheme(
+                          data: SliderThemeData(
+                            trackHeight: 3,
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 5,
+                            ),
+                            overlayShape: SliderComponentShape.noOverlay,
+                            activeTrackColor: foreground,
+                            inactiveTrackColor: foreground.withValues(
+                              alpha: 0.3,
+                            ),
+                            thumbColor: foreground,
+                          ),
+                          child: Slider(
+                            min: 0,
+                            max: total > 0 ? total.toDouble() : 1,
+                            value: total > 0
+                                ? current.clamp(0, total).toDouble()
+                                : 0,
+                            onChanged: total > 0
+                                ? (value) {
+                                    _audioPlayer.seek(
+                                      Duration(
+                                        milliseconds: value.round(),
+                                      ),
+                                    );
+                                  }
+                                : null,
+                          ),
+                        );
+                      },
+                    ),
+                    Text(
+                      '${position.inMinutes}:${(position.inSeconds % 60).toString().padLeft(2, '0')}',
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildMedia(bool isMine) {
+    final url = message.fileUrl;
     final path = message.filePath;
 
-    if (path == null || path.isEmpty) {
-      return const Text('Media faylı tapılmadı.');
+    if (message.type == MessageType.audio) {
+      return buildAudio(isMine);
     }
 
-    final file = File(path);
-
     if (message.type == MessageType.image) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Image.file(
-          file,
-          width: 220,
-          height: 220,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) {
-            return const SizedBox(
+      if (url != null && url.isNotEmpty) {
+        try {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.memory(
+              base64Decode(url),
               width: 220,
-              height: 100,
-              child: Center(
-                child: Text('Şəkil açıla bilmədi.'),
-              ),
-            );
-          },
-        ),
-      );
+              height: 220,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const Text('Şəkil açıla bilmədi.'),
+            ),
+          );
+        } catch (_) {
+          return const Text('Şəkil açıla bilmədi.');
+        }
+      }
+
+      if (path != null && path.isNotEmpty) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.file(
+            File(path),
+            width: 220,
+            height: 220,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const Text('Şəkil açıla bilmədi.'),
+          ),
+        );
+      }
     }
 
     if (message.type == MessageType.video) {
-      return SizedBox(
-        width: 220,
-        height: 100,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.videocam,
-              size: 35,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                message.text,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
+      if (url == null || url.isEmpty) {
+        return const Text('Video mövcud deyil.');
+      }
+      return _Base64VideoPlayer(
+        key: ValueKey(message.id),
+        encodedVideo: url,
       );
     }
 
@@ -137,9 +290,9 @@ class MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isMine = message.isMine;
-
-    final isMedia =
-        message.type == MessageType.image || message.type == MessageType.video;
+    final isMedia = message.type == MessageType.image ||
+        message.type == MessageType.video ||
+        message.type == MessageType.audio;
 
     return GestureDetector(
       onLongPress: () => showMessageOptions(context),
@@ -193,7 +346,7 @@ class MessageBubble extends StatelessWidget {
                   ),
                 ),
               if (isMedia)
-                buildMedia()
+                buildMedia(isMine)
               else
                 Text(
                   message.text,
@@ -226,6 +379,127 @@ class MessageBubble extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _Base64VideoPlayer extends StatefulWidget {
+  final String encodedVideo;
+
+  const _Base64VideoPlayer({
+    super.key,
+    required this.encodedVideo,
+  });
+
+  @override
+  State<_Base64VideoPlayer> createState() => _Base64VideoPlayerState();
+}
+
+class _Base64VideoPlayerState extends State<_Base64VideoPlayer> {
+  VideoPlayerController? _controller;
+  bool _loading = true;
+  String? _error;
+  File? _videoFile;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      final bytes = base64Decode(widget.encodedVideo);
+      final file = File(
+        '${Directory.systemTemp.path}/cc_video_${DateTime.now().microsecondsSinceEpoch}.mp4',
+      );
+      await file.writeAsBytes(bytes, flush: true);
+      _videoFile = file;
+
+      final controller = VideoPlayerController.file(file);
+      _controller = controller;
+      await controller.initialize();
+
+      if (!mounted) return;
+      setState(() => _loading = false);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Video açıla bilmədi.';
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    final file = _videoFile;
+    if (file != null) {
+      file.delete().catchError((_) => file);
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const SizedBox(
+        width: 220,
+        height: 150,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final controller = _controller;
+    if (_error != null ||
+        controller == null ||
+        !controller.value.isInitialized) {
+      return Text(_error ?? 'Video açıla bilmədi.');
+    }
+
+    return SizedBox(
+      width: 220,
+      child: Column(
+        children: [
+          AspectRatio(
+            aspectRatio: controller.value.aspectRatio,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                VideoPlayer(controller),
+                ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable: controller,
+                  builder: (context, value, child) {
+                    return IconButton(
+                      iconSize: 48,
+                      color: Colors.white,
+                      onPressed: () {
+                        if (value.isPlaying) {
+                          controller.pause();
+                        } else {
+                          controller.play();
+                        }
+                      },
+                      icon: Icon(
+                        value.isPlaying
+                            ? Icons.pause_circle_filled
+                            : Icons.play_circle_fill,
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          VideoProgressIndicator(
+            controller,
+            allowScrubbing: true,
+            padding: const EdgeInsets.symmetric(vertical: 6),
+          ),
+        ],
       ),
     );
   }

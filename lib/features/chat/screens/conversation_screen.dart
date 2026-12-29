@@ -1,11 +1,15 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 
+import '../../../core/theme/app_background.dart';
+import '../../../services/chat_service.dart';
 import '../models/chat_message.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/message_input.dart';
 import '../../calls/screens/voice_call_screen.dart';
 import '../../calls/screens/video_call_screen.dart';
-import '../../../services/chat_service.dart';
 
 class ConversationScreen extends StatefulWidget {
   final String contactUid;
@@ -37,6 +41,72 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
   }
 
+  Future<void> sendAudioMessage(String url) async {
+    try {
+      await chatService.sendMessage(
+        senderId: chatService.currentUid,
+        contactUid: widget.contactUid,
+        text: '',
+        type: MessageType.audio,
+        fileUrl: url,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showError(e);
+    }
+  }
+
+  Future<void> sendImageMessage(XFile file) async {
+    try {
+      final bytes = await FlutterImageCompress.compressWithFile(
+        file.path,
+        quality: 65,
+        minWidth: 1280,
+        minHeight: 1280,
+        format: CompressFormat.jpeg,
+      );
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception('Şəkil sıxıla bilmədi.');
+      }
+
+      final encoded = base64Encode(bytes);
+      if (encoded.length > 700 * 1024) {
+        throw Exception('Şəkil çox böyükdür. Daha kiçik şəkil seç.');
+      }
+
+      await chatService.sendMessage(
+        senderId: chatService.currentUid,
+        contactUid: widget.contactUid,
+        text: '',
+        type: MessageType.image,
+        fileUrl: encoded,
+      );
+    } catch (e) {
+      if (mounted) _showError(e);
+    }
+  }
+
+  Future<void> sendVideoMessage(XFile file) async {
+    try {
+      final bytes = await File(file.path).readAsBytes();
+      final encoded = base64Encode(bytes);
+
+      if (encoded.length > 700 * 1024) {
+        throw Exception('Video 700 KB limitini keçir. Daha kiçik video seç.');
+      }
+
+      await chatService.sendMessage(
+        senderId: chatService.currentUid,
+        contactUid: widget.contactUid,
+        text: '',
+        type: MessageType.video,
+        fileUrl: encoded,
+      );
+    } catch (e) {
+      if (mounted) _showError(e);
+    }
+  }
+
   Future<void> deleteMessage(ChatMessage message) async {
     try {
       await chatService.deleteMessage(
@@ -52,6 +122,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _showError(Object error) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF20243B),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
         content: Text(
           error.toString().replaceFirst('Exception: ', ''),
         ),
@@ -62,6 +137,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void replyToMessage(ChatMessage message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF20243B),
         content: Text('Cavab: ${message.text}'),
       ),
     );
@@ -73,6 +150,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       MaterialPageRoute(
         builder: (_) => VoiceCallScreen(
           contactName: widget.contactName,
+          contactUid: widget.contactUid,
         ),
       ),
     );
@@ -84,36 +162,82 @@ class _ConversationScreenState extends State<ConversationScreen> {
       MaterialPageRoute(
         builder: (_) => VideoCallScreen(
           contactName: widget.contactName,
+          contactUid: widget.contactUid,
         ),
       ),
+    );
+  }
+
+  Widget _callButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: const Color(0xFF8B5CF6).withValues(alpha: 0.13),
+        foregroundColor: const Color(0xFFB69CFF),
+      ),
+      icon: Icon(icon),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
+        backgroundColor: Colors.black.withValues(alpha: 0.12),
+        elevation: 0,
+        titleSpacing: 0,
         title: Row(
           children: [
-            const CircleAvatar(
-              radius: 20,
-              child: Icon(Icons.person),
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFF9B72F5),
+                    Color(0xFF3B70B8),
+                  ],
+                ),
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF8B5CF6).withValues(alpha: 0.25),
+                    blurRadius: 12,
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.person_rounded,
+                color: Colors.white,
+              ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 11),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     widget.contactName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
+                      color: Colors.white,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const Text(
                     'Core Connect',
-                    style: TextStyle(fontSize: 11),
+                    style: TextStyle(
+                      color: Colors.white54,
+                      fontSize: 11,
+                    ),
                   ),
                 ],
               ),
@@ -121,83 +245,116 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ],
         ),
         actions: [
-          IconButton(
+          _callButton(
+            icon: Icons.call_rounded,
             tooltip: 'Səsli zəng',
             onPressed: openVoiceCall,
-            icon: const Icon(Icons.call_outlined),
           ),
-          IconButton(
+          _callButton(
+            icon: Icons.videocam_rounded,
             tooltip: 'Video zəng',
             onPressed: openVideoCall,
-            icon: const Icon(Icons.videocam_outlined),
           ),
+          const SizedBox(width: 5),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: StreamBuilder<List<ChatMessage>>(
-              stream: chatService.watchMessages(widget.contactUid),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(
-                    child: Text('Mesajları yükləmək mümkün olmadı.'),
-                  );
-                }
-
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(),
-                  );
-                }
-
-                final messages = snapshot.data ?? [];
-
-                if (messages.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      'Söhbətə başlamaq üçün mesaj yaz.',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  );
-                }
-
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) {
-                    final message = messages[index];
-
-                    return MessageBubble(
-                      message: message,
-                      onDelete: message.isMine
-                          ? () => deleteMessage(message)
-                          : null,
-                      onReply: () => replyToMessage(message),
+      body: AppBackground(
+        child: Column(
+          children: [
+            Expanded(
+              child: StreamBuilder<List<ChatMessage>>(
+                stream: chatService.watchMessages(widget.contactUid),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return const Center(
+                      child: Text(
+                        'Mesajları yükləmək mümkün olmadı.',
+                        style: TextStyle(color: Colors.white70),
+                      ),
                     );
-                  },
-                );
-              },
+                  }
+
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFFB69CFF),
+                      ),
+                    );
+                  }
+
+                  final messages = snapshot.data ?? [];
+
+                  if (messages.isEmpty) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 86,
+                            height: 86,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF8B5CF6)
+                                  .withValues(alpha: 0.13),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: const Color(0xFFB69CFF)
+                                    .withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              size: 37,
+                              color: Color(0xFFB69CFF),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'Söhbətə başla',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          const Text(
+                            'İlk mesajı göndər.',
+                            style: TextStyle(color: Colors.white54),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 14,
+                    ),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) {
+                      final message = messages[index];
+
+                      return MessageBubble(
+                        message: message,
+                        onDelete: message.isMine
+                            ? () => deleteMessage(message)
+                            : null,
+                        onReply: () => replyToMessage(message),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
-          ),
-          MessageInput(
-            onSend: sendMessage,
-            onImageSelected: (_) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Media göndərilməsi hələ qoşulmayıb.'),
-                ),
-              );
-            },
-            onVideoSelected: (_) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Video göndərilməsi hələ qoşulmayıb.'),
-                ),
-              );
-            },
-          ),
-        ],
+            MessageInput(
+              onSend: sendMessage,
+              onAudioReady: sendAudioMessage,
+              onImageSelected: sendImageMessage,
+              onVideoSelected: sendVideoMessage,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,8 +1,12 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:image_cropper/image_cropper.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_background.dart';
 import '../../services/profile_service.dart';
 import '../creator/screens/creator_users_screen.dart';
 
@@ -46,312 +50,584 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadProfile() async {
     try {
       await _profileService.ensureProfile();
-
       final profile = await _profileService.getMyProfile();
       final publicId = await _profileService.getMyPublicId();
 
       if (!mounted) return;
-
       setState(() {
         _profile = profile;
         _publicId = publicId;
         _loading = false;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
+  }
+
+  bool _photoUploading = false;
+
+  Future<void> _changeProfilePhoto() async {
+    if (_photoUploading) return;
+
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 90,
+      );
+
+      if (picked == null || !mounted) return;
+
+      final cropped = await ImageCropper().cropImage(
+        sourcePath: picked.path,
+        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Profil şəklini kəs',
+            toolbarColor: const Color(0xFF151126),
+            toolbarWidgetColor: Colors.white,
+            activeControlsWidgetColor: const Color(0xFFB69CFF),
+            cropStyle: CropStyle.circle,
+            lockAspectRatio: true,
+          ),
+          IOSUiSettings(
+            title: 'Profil şəklini kəs',
+            cropStyle: CropStyle.circle,
+            aspectRatioLockEnabled: true,
+          ),
+        ],
+      );
+
+      if (cropped == null || !mounted) return;
+
+      setState(() => _photoUploading = true);
+
+      await _profileService.updateProfilePhoto(File(cropped.path));
+      await _loadProfile();
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profil şəkli yeniləndi.')),
+      );
     } catch (e) {
       if (!mounted) return;
-
-      setState(() => _loading = false);
-
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Profil yüklənmədi: $e')),
+        SnackBar(content: Text('Şəkil yenilənmədi: $e')),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _photoUploading = false);
+      }
     }
   }
 
   Future<void> _copyId() async {
-    if (_publicId == null) return;
+    if (_publicId == null || _publicId!.isEmpty) return;
 
-    await Clipboard.setData(
-      ClipboardData(text: _publicId!),
-    );
-
+    await Clipboard.setData(ClipboardData(text: _publicId!));
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Core Connect ID kopyalandı!'),
-      ),
+      const SnackBar(content: Text('ID kopyalandı')),
     );
   }
 
   Future<void> _editProfile() async {
     final controller = TextEditingController(
-      text: _profile?['username']?.toString() ?? '',
+      text: (_profile?['username'] ??
+              FirebaseAuth.instance.currentUser?.displayName ??
+              '')
+          .toString(),
     );
 
     final newName = await showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Profili redaktə et'),
-          content: TextField(
-            controller: controller,
-            maxLength: 40,
-            decoration: const InputDecoration(
-              labelText: 'Ad',
-              border: OutlineInputBorder(),
-            ),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Adı dəyiş'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 30,
+          decoration: const InputDecoration(
+            hintText: 'Yeni adınızı daxil edin',
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Ləğv et'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(
-                  dialogContext,
-                  controller.text.trim(),
-                );
-              },
-              child: const Text('Yadda saxla'),
-            ),
-          ],
-        );
-      },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Ləğv et'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Yadda saxla'),
+          ),
+        ],
+      ),
     );
 
     controller.dispose();
 
-    if (newName == null || newName.trim().isEmpty) return;
+    if (newName == null || newName.isEmpty) return;
 
     try {
       await _profileService.updateProfile(username: newName);
-
+      await _loadProfile();
+    } catch (_) {
       if (!mounted) return;
-
-      setState(() {
-        _profile = {
-          ...?_profile,
-          'username': newName.trim(),
-        };
-      });
-
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profil yeniləndi!')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Xəta: $e')),
+        const SnackBar(content: Text('Ad dəyişdirilə bilmədi')),
       );
     }
   }
 
-  Widget _creatorBadge() {
-    return const Chip(
-      avatar: Icon(
-        Icons.verified,
-        color: Colors.white,
-        size: 18,
+  void _showAppearance() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF151A2E),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
-      label: Text(
-        'CREATOR',
-        style: TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      backgroundColor: AppTheme.primary,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final username = _profile?['username']?.toString() ?? 'İstifadəçi';
-
-    final photoUrl = _profile?['photoUrl']?.toString();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Profil'),
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _loadProfile,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
+      builder: (sheetContext) {
+        return ValueListenableBuilder<int>(
+          valueListenable: AppTheme.backgroundIndex,
+          builder: (context, selected, _) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 30),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const SizedBox(height: 20),
-                  Center(
-                    child: CircleAvatar(
-                      radius: 48,
-                      backgroundColor: const Color(0xFFE0EAFF),
-                      backgroundImage: photoUrl != null && photoUrl.isNotEmpty
-                          ? NetworkImage(photoUrl)
-                          : null,
-                      child: photoUrl == null || photoUrl.isEmpty
-                          ? const Icon(
-                              Icons.person,
-                              size: 55,
-                              color: AppTheme.primary,
-                            )
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    username,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 21,
+                  const Text(
+                    'Görünüş',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  if (_isCreator) ...[
-                    const SizedBox(height: 8),
-                    Center(child: _creatorBadge()),
-                  ],
-                  const SizedBox(height: 20),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.fingerprint,
-                        color: AppTheme.primary,
-                      ),
-                      title: const Text('Core Connect ID'),
-                      subtitle: SelectableText(
-                        _publicId ?? 'ID tapılmadı',
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.copy),
-                        onPressed: _publicId == null ? null : _copyId,
-                      ),
-                    ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Tətbiqin arxa fonunu seçin',
+                    style: TextStyle(color: Colors.white70),
                   ),
                   const SizedBox(height: 20),
-                  _profileOption(
-                    icon: Icons.edit_outlined,
-                    title: 'Profili redaktə et',
-                    onTap: _editProfile,
-                  ),
-                  if (_isCreator)
-                    _profileOption(
-                      icon: Icons.verified_user_outlined,
-                      title: 'Creator hesabı',
-                      onTap: _showCreatorSettings,
-                    ),
-                  _profileOption(
-                    icon: Icons.lock_outline,
-                    title: 'Məxfilik və təhlükəsizlik',
-                    onTap: () => _showMessage(context),
-                  ),
-                  _profileOption(
-                    icon: Icons.notifications_outlined,
-                    title: 'Bildirişlər',
-                    onTap: () => _showMessage(context),
-                  ),
-                  _profileOption(
-                    icon: Icons.palette_outlined,
-                    title: 'Görünüş',
-                    onTap: () => _showMessage(context),
-                  ),
-                  ListTile(
-                    leading: const Icon(
-                      Icons.language,
-                      color: AppTheme.primary,
-                    ),
-                    title: const Text('Dil'),
-                    trailing: DropdownButton<String>(
-                      value: widget.currentLanguage,
-                      underline: const SizedBox(),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'az',
-                          child: Text('AZ'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'en',
-                          child: Text('EN'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'tr',
-                          child: Text('TR'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'ru',
-                          child: Text('RU'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'es',
-                          child: Text('ES'),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          widget.onLanguageChanged(value);
-                        }
-                      },
-                    ),
-                  ),
-                  _profileOption(
-                    icon: Icons.info_outline,
-                    title: 'Haqqımızda',
-                    onTap: () {
-                      showAboutDialog(
-                        context: context,
-                        applicationName: 'Core Connect',
-                        applicationVersion: '1.1.4',
-                        children: [
-                          const SizedBox(height: 16),
-                          const Text('Yaradan: Məmmədov Maarif'),
-                          if (_isCreator) ...[
-                            const SizedBox(height: 8),
-                            _creatorBadge(),
-                          ],
-                          const SizedBox(height: 8),
-                          const Text('Köməkçi: ChatGPT'),
-                        ],
-                      );
-                    },
+                  ...List.generate(
+                    AppTheme.backgroundNames.length,
+                    (index) => _backgroundOption(index, selected),
                   ),
                 ],
               ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _backgroundOption(int index, int selected) {
+    final colors = AppTheme.backgroundColors[index];
+    final isSelected = selected == index;
+
+    return GestureDetector(
+      onTap: () => AppTheme.setBackground(index),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isSelected
+                ? const Color(0xFF9B7BFF)
+                : Colors.white.withValues(alpha: 0.12),
+            width: isSelected ? 2 : 1,
+          ),
+          color: Colors.white.withValues(alpha: 0.04),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 76,
+              height: 52,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: colors,
+                ),
+              ),
             ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                AppTheme.backgroundNames[index],
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (isSelected)
+              const Icon(Icons.check_circle, color: Color(0xFFB69CFF)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _creatorBadge() {
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0x338B5CF6),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0x998B5CF6)),
+      ),
+      child: const Text(
+        'CORE CONNECT CREATOR',
+        style: TextStyle(
+          color: Color(0xFFD7C7FF),
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 1,
+        ),
+      ),
     );
   }
 
   Widget _profileOption({
     required IconData icon,
     required String title,
+    String? subtitle,
     required VoidCallback onTap,
+    Color iconColor = const Color(0xFFB69CFF),
   }) {
-    return ListTile(
-      leading: Icon(icon, color: AppTheme.primary),
-      title: Text(title),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: onTap,
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.055),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 5,
+        ),
+        leading: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: iconColor.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(icon, color: iconColor),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: subtitle == null
+            ? null
+            : Text(
+                subtitle,
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              ),
+        trailing: const Icon(
+          Icons.chevron_right_rounded,
+          color: Colors.white54,
+        ),
+        onTap: onTap,
+      ),
     );
   }
 
-
   void _showCreatorSettings() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    Navigator.push(
+      context,
+      MaterialPageRoute(
         builder: (_) => const CreatorUsersScreen(),
       ),
     );
   }
 
-  void _showMessage(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Bu funksiya sonrakı mərhələdə qoşulacaq.',
+  void _showAbout() {
+    showAboutDialog(
+      context: context,
+      applicationName: 'Core Connect',
+      applicationVersion: '1.0.0',
+      applicationLegalese: '© 2026 Core Connect',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    final username =
+        (_profile?['username'] ?? user?.displayName ?? 'İstifadəçi').toString();
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        title: const Text(
+          'Profil',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: Colors.transparent,
+      ),
+      body: AppBackground(
+        child: _loading
+            ? const Center(
+                child: CircularProgressIndicator(color: Color(0xFFB69CFF)),
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 30),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.10),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Stack(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: const LinearGradient(
+                                  colors: [
+                                    Color(0xFFB69CFF),
+                                    Color(0xFF42D9FF),
+                                  ],
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF8B5CF6)
+                                        .withValues(alpha: 0.35),
+                                    blurRadius: 22,
+                                  ),
+                                ],
+                              ),
+                              child: CircleAvatar(
+                                radius: 42,
+                                backgroundColor: const Color(0xFF6245A8),
+                                backgroundImage:
+                                    (_profile?['photoUrl'] != null &&
+                                            _profile!['photoUrl']
+                                                .toString()
+                                                .isNotEmpty)
+                                        ? NetworkImage(
+                                            _profile!['photoUrl'].toString(),
+                                          )
+                                        : null,
+                                child: (_profile?['photoUrl'] == null ||
+                                        _profile!['photoUrl']
+                                            .toString()
+                                            .isEmpty)
+                                    ? Text(
+                                        username.isNotEmpty
+                                            ? username[0].toUpperCase()
+                                            : 'U',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 30,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                            ),
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: Material(
+                                color: const Color(0xFF8B5CF6),
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: _photoUploading
+                                      ? null
+                                      : _changeProfilePhoto,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(9),
+                                    child: _photoUploading
+                                        ? const SizedBox(
+                                            width: 17,
+                                            height: 17,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.edit_rounded,
+                                            color: Colors.white,
+                                            size: 17,
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          username,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 21,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (_isCreator) _creatorBadge(),
+                        const SizedBox(height: 18),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.fingerprint,
+                                color: Color(0xFFB69CFF),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Core Connect ID: ${_publicId ?? '—'}',
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: _copyId,
+                                icon: const Icon(
+                                  Icons.copy_rounded,
+                                  color: Colors.white,
+                                  size: 19,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4, bottom: 12),
+                    child: Text(
+                      'HESAB',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.5,
+                      ),
+                    ),
+                  ),
+                  _profileOption(
+                    icon: Icons.edit_rounded,
+                    title: 'Profili redaktə et',
+                    subtitle: 'Adınızı dəyişin',
+                    onTap: _editProfile,
+                  ),
+                  if (_isCreator)
+                    _profileOption(
+                      icon: Icons.admin_panel_settings_rounded,
+                      title: 'Creator paneli',
+                      subtitle: 'İstifadəçilərin idarə edilməsi',
+                      onTap: _showCreatorSettings,
+                      iconColor: const Color(0xFFFFC66D),
+                    ),
+                  const SizedBox(height: 16),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4, bottom: 12),
+                    child: Text(
+                      'TƏTBİQ',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.5,
+                      ),
+                    ),
+                  ),
+                  _profileOption(
+                    icon: Icons.palette_outlined,
+                    title: 'Görünüş',
+                    subtitle: 'Arxa fon və rəng mövzusu',
+                    onTap: _showAppearance,
+                  ),
+                  _profileOption(
+                    icon: Icons.language_rounded,
+                    title: 'Dil',
+                    subtitle: 'Tətbiqin dilini dəyişin',
+                    onTap: () => _showLanguageDialog(),
+                  ),
+                  _profileOption(
+                    icon: Icons.info_outline_rounded,
+                    title: 'Haqqında',
+                    subtitle: 'Core Connect haqqında məlumat',
+                    onTap: _showAbout,
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  void _showLanguageDialog() {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Dil seçin'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _languageTile(dialogContext, 'az', 'Azərbaycan dili'),
+            _languageTile(dialogContext, 'en', 'English'),
+            _languageTile(dialogContext, 'ru', 'Русский'),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _languageTile(
+    BuildContext dialogContext,
+    String code,
+    String label,
+  ) {
+    return ListTile(
+      title: Text(label),
+      trailing: widget.currentLanguage == code
+          ? const Icon(Icons.check, color: Color(0xFF8B5CF6))
+          : null,
+      onTap: () {
+        widget.onLanguageChanged(code);
+        Navigator.pop(dialogContext);
+      },
     );
   }
 }

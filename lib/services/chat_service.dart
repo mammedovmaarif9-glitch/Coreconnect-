@@ -54,6 +54,7 @@ class ChatService {
     required String contactUid,
     MessageType type = MessageType.text,
     String? filePath,
+    String? fileUrl,
   }) async {
     final uid = currentUid;
 
@@ -66,7 +67,7 @@ class ChatService {
     }
 
     final cleanedText = text.trim();
-    if (cleanedText.isEmpty) return;
+    if (cleanedText.isEmpty && fileUrl == null) return;
 
     await _ensureChat(contactUid);
 
@@ -79,7 +80,9 @@ class ChatService {
 
     batch.update(chatRef, {
       'updatedAt': FieldValue.serverTimestamp(),
-      'lastMessage': cleanedText,
+      'lastMessage': cleanedText.isNotEmpty
+          ? cleanedText
+          : (type == MessageType.audio ? '🎤 Səsli mesaj' : 'Media'),
       'lastSenderId': uid,
     });
 
@@ -87,6 +90,7 @@ class ChatService {
       'senderId': uid,
       'text': cleanedText,
       'type': type.name,
+      if (fileUrl != null) 'fileUrl': fileUrl,
       'createdAt': Timestamp.now(),
     });
 
