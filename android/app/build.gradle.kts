@@ -9,7 +9,7 @@ plugins {
 android {
     namespace = "com.example.core_connect"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = "31.0.16996043-beta1"
+    ndkVersion = "31.0.16996043"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
