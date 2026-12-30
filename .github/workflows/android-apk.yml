@@ -37,7 +37,7 @@ jobs:
         run: yes | sdkmanager --licenses || true
 
       - name: Install Android NDK
-        run: sdkmanager --channel=1 "ndk;31.0.16996043"
+        run: sdkmanager --channel=1 "ndk;28.2.13676358"
 
       - name: Add Firebase config
         env:
