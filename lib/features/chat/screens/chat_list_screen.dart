@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../services/chat_service.dart';
+import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_background.dart';
 import '../../announcements_screen.dart';
 import '../../calls/screens/calls_screen.dart';
@@ -10,13 +11,24 @@ import 'contacts_screen.dart';
 import 'conversation_screen.dart';
 
 class ChatListScreen extends StatefulWidget {
-  const ChatListScreen({super.key});
+  final String currentLanguage;
+  final ValueChanged<String> onLanguageChanged;
+
+  const ChatListScreen({
+    super.key,
+    this.currentLanguage = 'az',
+    this.onLanguageChanged = _defaultLanguageChanged,
+  });
+
+  static void _defaultLanguageChanged(String value) {}
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
 }
 
 class _ChatListScreenState extends State<ChatListScreen> {
+  AppLocalizations get l => AppLocalizations.of(context);
+
   final ChatService chatService = ChatService.instance;
   final TextEditingController searchController = TextEditingController();
 
@@ -31,7 +43,28 @@ class _ChatListScreenState extends State<ChatListScreen> {
   void _openPage(Widget page) {
     Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => page),
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 280),
+        reverseTransitionDuration: const Duration(milliseconds: 240),
+        pageBuilder: (context, animation, secondaryAnimation) => page,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.06, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -54,7 +87,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         controller: searchController,
         style: const TextStyle(color: Colors.white),
         decoration: InputDecoration(
-          hintText: 'Söhbətlərdə axtar...',
+          hintText: l.get('search'),
           hintStyle: const TextStyle(color: Colors.white54),
           prefixIcon: const Icon(
             Icons.search_rounded,
@@ -222,10 +255,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
       stream: chatService.watchChatList(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
+          debugPrint('CHAT LIST FIREBASE ERROR: ${snapshot.error}');
           return _emptyState(
             icon: Icons.cloud_off_rounded,
-            title: 'Söhbətlər yüklənmədi',
-            subtitle: 'İnternet bağlantınızı yoxlayın.',
+            title: l.get('loadError'),
+            subtitle: snapshot.error.toString(),
           );
         }
 
@@ -251,7 +285,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 : Icons.forum_outlined,
             title: searchQuery.isNotEmpty
                 ? 'Nəticə tapılmadı'
-                : 'Hələ söhbət yoxdur',
+                : l.get('empty'),
             subtitle: searchQuery.isNotEmpty
                 ? 'Başqa adla axtarış edin.'
                 : 'Kontaktlarınızdan birini seçərək söhbətə başlayın.',
@@ -301,7 +335,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Qruplar',
+            tooltip: l.get('groups'),
             icon: const Icon(
               Icons.groups_rounded,
               color: Color(0xFFB69CFF),
@@ -309,7 +343,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
             onPressed: () => _openPage(const GroupsScreen()),
           ),
           IconButton(
-            tooltip: 'Kontakt əlavə et',
+            tooltip: l.get('addContact'),
             icon: const Icon(
               Icons.person_add_alt_1_rounded,
               color: Color(0xFFB69CFF),
@@ -335,36 +369,36 @@ class _ChatListScreenState extends State<ChatListScreen> {
         indicatorColor: const Color(0x558B5CF6),
         selectedIndex: 0,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: const [
+        destinations: [
           NavigationDestination(
             icon: Icon(Icons.chat_bubble_outline_rounded),
             selectedIcon: Icon(Icons.chat_bubble_rounded),
-            label: 'Söhbətlər',
+            label: l.get('chats'),
           ),
           NavigationDestination(
             icon: Icon(Icons.people_outline_rounded),
             selectedIcon: Icon(Icons.people_rounded),
-            label: 'Kontaktlar',
+            label: l.get('contacts'),
           ),
           NavigationDestination(
             icon: Icon(Icons.groups_outlined),
             selectedIcon: Icon(Icons.groups_rounded),
-            label: 'Qruplar',
+            label: l.get('groups'),
           ),
           NavigationDestination(
             icon: Icon(Icons.campaign_outlined),
             selectedIcon: Icon(Icons.campaign_rounded),
-            label: 'Elanlar',
+            label: l.get('announcements'),
           ),
           NavigationDestination(
             icon: Icon(Icons.call_outlined),
             selectedIcon: Icon(Icons.call_rounded),
-            label: 'Zənglər',
+            label: l.get('calls'),
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
             selectedIcon: Icon(Icons.person_rounded),
-            label: 'Profil',
+            label: l.get('profile'),
           ),
         ],
         onDestinationSelected: (index) {
@@ -377,7 +411,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
           } else if (index == 4) {
             _openPage(const CallsScreen());
           } else if (index == 5) {
-            _openPage(const ProfileScreen());
+            _openPage(ProfileScreen(
+              currentLanguage: widget.currentLanguage,
+              onLanguageChanged: widget.onLanguageChanged,
+            ));
           }
         },
       ),

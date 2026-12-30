@@ -1,3 +1,4 @@
+import 'chat_service.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -36,6 +37,8 @@ class CallService {
   final List<RTCIceCandidate> _pendingRemoteCandidates = [];
 
   String? get remoteUid => _remoteUid;
+  final ValueNotifier<bool> remoteEndedNotifier = ValueNotifier<bool>(false);
+
   bool _isCaller = false;
   bool _isCallActive = false;
   bool _isVideoCall = false;
@@ -146,9 +149,15 @@ class CallService {
     }
 
     try {
+      if (await ChatService.instance.isBlockedByEitherUser(targetUid)) {
+        return false;
+      }
+
       await _createConnection(video: false);
 
       _isCaller = true;
+
+      remoteEndedNotifier.value = false;
       _remoteUid = targetUid;
       _isVideoCall = false;
 
@@ -218,9 +227,15 @@ class CallService {
     }
 
     try {
+      if (await ChatService.instance.isBlockedByEitherUser(targetUid)) {
+        return false;
+      }
+
       await _createConnection(video: true);
 
       _isCaller = true;
+
+      remoteEndedNotifier.value = false;
       _remoteUid = targetUid;
       _isVideoCall = true;
 
@@ -300,8 +315,7 @@ class CallService {
 
     final data = snapshot.data()!;
 
-    if (data['calleeId'] != _currentUid ||
-        data['status'] != 'ringing') {
+    if (data['calleeId'] != _currentUid || data['status'] != 'ringing') {
       throw Exception('Bu zəngi qəbul etmək mümkün deyil.');
     }
 
@@ -312,6 +326,7 @@ class CallService {
 
       _activeCallId = callId;
       _isCaller = false;
+      remoteEndedNotifier.value = false;
       _remoteUid = data['callerId']?.toString();
       _isVideoCall = video;
 
@@ -358,6 +373,7 @@ class CallService {
       _listenForRemoteCandidates(
         callRef.collection('callerCandidates'),
       );
+      _listenForRemoteEnd(callRef);
     } catch (_) {
       try {
         await callRef.update({
@@ -394,6 +410,26 @@ class CallService {
     });
   }
 
+  void _listenForRemoteEnd(
+    DocumentReference<Map<String, dynamic>> callRef,
+  ) {
+    _callSubscription?.cancel();
+
+    _callSubscription = callRef.snapshots().listen(
+      (snapshot) async {
+        final status = snapshot.data()?['status'];
+
+        if (!snapshot.exists || status == 'ended' || status == 'rejected') {
+          remoteEndedNotifier.value = true;
+          await _releaseResources();
+        }
+      },
+      onError: (Object error) {
+        debugPrint('Zəng statusu izləmə xətası: $error');
+      },
+    );
+  }
+
   void _listenForAnswer(
     DocumentReference<Map<String, dynamic>> callRef,
   ) {
@@ -407,8 +443,7 @@ class CallService {
           final data = snapshot.data();
           if (data == null) return;
 
-          if (data['status'] == 'rejected' ||
-              data['status'] == 'ended') {
+          if (data['status'] == 'rejected' || data['status'] == 'ended') {
             await _releaseResources();
             return;
           }
@@ -416,8 +451,7 @@ class CallService {
           final answerData = data['answer'];
 
           if (answerData != null && _peerConnection != null) {
-            final description =
-                await _peerConnection!.getRemoteDescription();
+            final description = await _peerConnection!.getRemoteDescription();
 
             if (description == null) {
               await _peerConnection!.setRemoteDescription(
@@ -591,5 +625,4 @@ class CallService {
     connectionStateNotifier.value =
         RTCPeerConnectionState.RTCPeerConnectionStateClosed;
   }
-
 }

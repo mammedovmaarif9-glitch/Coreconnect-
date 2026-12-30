@@ -35,6 +35,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
   void initState() {
     super.initState();
     _callService.connectionStateNotifier.addListener(_onConnectionStateChanged);
+    _callService.remoteEndedNotifier.addListener(_onRemoteEnded);
     _startCall();
   }
 
@@ -126,6 +127,15 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
     }
   }
 
+  void _onRemoteEnded() {
+    if (!mounted || isEnding) return;
+
+    if (_callService.remoteEndedNotifier.value) {
+      isEnding = true;
+      Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _endCall() async {
     if (isEnding) return;
 
@@ -146,6 +156,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
   @override
   void dispose() {
     _callService.connectionStateNotifier.removeListener(_onConnectionStateChanged);
+    _callService.remoteEndedNotifier.removeListener(_onRemoteEnded);
     if (_callService.isCallActive && !isEnding) {
       _callService.endCall();
     }

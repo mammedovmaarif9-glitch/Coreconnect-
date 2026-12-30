@@ -52,6 +52,47 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
     );
   }
 
+  Future<void> _deleteGroup() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF171B30),
+        title: const Text(
+          'Qrupu sil?',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: const Text(
+          'Qrup və onun mesajları silinəcək. Bu əməliyyat geri qaytarılmır.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Xeyr'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Bəli, sil'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await GroupService.instance.deleteGroup(groupId: widget.groupId);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        _showMessage(
+          e.toString().replaceFirst('Exception: ', ''),
+          error: true,
+        );
+      }
+    }
+  }
+
   Future<void> _renameGroup() async {
     final controller = TextEditingController();
 
@@ -147,13 +188,12 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
           .doc(widget.groupId)
           .get();
 
-      if (!group.exists) {
-        throw Exception('Qrup tapılmadı.');
-      }
+      if (!group.exists) throw Exception('Qrup tapılmadı.');
 
-      final members = List<String>.from(
-        group.data()?['members'] ?? [],
-      );
+      final groupData = group.data() ?? {};
+      final members = List<String>.from(groupData['members'] ?? []);
+      final creatorUid = groupData['createdBy']?.toString() ?? '';
+      final admins = List<String>.from(groupData['admins'] ?? [creatorUid]);
 
       final profiles = await Future.wait(
         members.map((uid) async {
@@ -161,13 +201,13 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
               .collection('publicProfiles')
               .doc(uid)
               .get();
-
           final data = profile.data() ?? {};
-
           return {
             'uid': uid,
             'username': data['username']?.toString() ?? 'İstifadəçi',
             'photoUrl': data['photoUrl']?.toString() ?? '',
+            'isAdmin': admins.contains(uid),
+            'isCreator': uid == creatorUid,
           };
         }),
       );
@@ -180,51 +220,51 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
         showDragHandle: true,
         isScrollControlled: true,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(26),
-          ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         ),
-        builder: (context) {
+        builder: (sheetContext) {
+          final currentUid = GroupService.instance.currentUid;
+          final isCreator = currentUid == creatorUid;
+          final isAdmin = admins.contains(currentUid);
+
           return SafeArea(
             child: SizedBox(
-              height: MediaQuery.of(context).size.height * 0.55,
+              height: MediaQuery.of(sheetContext).size.height * 0.60,
               child: Column(
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(18),
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.groups_rounded,
-                          color: Color(0xFFB69CFF),
-                          size: 25,
-                        ),
+                        const Icon(Icons.groups_rounded,
+                            color: Color(0xFFB69CFF), size: 25),
                         const SizedBox(width: 10),
                         Text(
                           'Qrup üzvləri',
-                          style:
-                              Theme.of(context).textTheme.titleLarge?.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                          style: Theme.of(sheetContext)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
                         ),
                         const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
+                        if (isAdmin)
+                          IconButton(
+                            tooltip: 'Üzv əlavə et',
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              _addGroupMember();
+                            },
+                            icon: const Icon(Icons.person_add_alt_1_rounded,
+                                color: Color(0xFFB69CFF)),
                           ),
-                          decoration: BoxDecoration(
-                            color:
-                                const Color(0xFF8B5CF6).withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            '${profiles.length}',
-                            style: const TextStyle(
-                              color: Color(0xFFB69CFF),
-                              fontWeight: FontWeight.bold,
-                            ),
+                        Text(
+                          '${profiles.length}',
+                          style: const TextStyle(
+                            color: Color(0xFFB69CFF),
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ],
@@ -237,7 +277,16 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
                       itemCount: profiles.length,
                       itemBuilder: (context, index) {
                         final member = profiles[index];
+                        final memberUid = member['uid'] as String;
                         final photoUrl = member['photoUrl'] as String;
+                        final targetIsCreator = member['isCreator'] == true;
+                        final targetIsAdmin = member['isAdmin'] == true;
+                        final isSelf = memberUid == currentUid;
+
+                        final canManage = !isSelf &&
+                            !targetIsCreator &&
+                            isAdmin &&
+                            (isCreator || !targetIsAdmin);
 
                         return Container(
                           margin: const EdgeInsets.only(bottom: 9),
@@ -255,10 +304,8 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
                                   ? NetworkImage(photoUrl)
                                   : null,
                               child: photoUrl.isEmpty
-                                  ? const Icon(
-                                      Icons.person,
-                                      color: Color(0xFFB69CFF),
-                                    )
+                                  ? const Icon(Icons.person,
+                                      color: Color(0xFFB69CFF))
                                   : null,
                             ),
                             title: Text(
@@ -269,13 +316,74 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
                               ),
                             ),
                             subtitle: Text(
-                              member['uid'] == GroupService.instance.currentUid
-                                  ? 'Sən'
-                                  : 'Qrup üzvü',
-                              style: const TextStyle(
-                                color: Colors.white54,
-                              ),
+                              targetIsCreator
+                                  ? 'Qrup yaradıcısı · Əsas admin'
+                                  : targetIsAdmin
+                                      ? (isSelf ? 'Sən · Admin' : 'Admin')
+                                      : (isSelf ? 'Sən' : 'Qrup üzvü'),
+                              style: const TextStyle(color: Colors.white54),
                             ),
+                            trailing: canManage
+                                ? PopupMenuButton<String>(
+                                    icon: const Icon(Icons.more_vert,
+                                        color: Colors.white70),
+                                    onSelected: (action) async {
+                                      try {
+                                        if (action == 'promote' ||
+                                            action == 'demote') {
+                                          await GroupService.instance
+                                              .setGroupAdmin(
+                                            groupId: widget.groupId,
+                                            memberUid: memberUid,
+                                            makeAdmin: action == 'promote',
+                                          );
+                                          if (mounted) {
+                                            _showMessage(action == 'promote'
+                                                ? 'Admin təyin edildi.'
+                                                : 'Adminlik ləğv edildi.');
+                                          }
+                                        } else if (action == 'remove') {
+                                          await GroupService.instance
+                                              .removeGroupMember(
+                                            groupId: widget.groupId,
+                                            memberUid: memberUid,
+                                          );
+                                          if (mounted) {
+                                            _showMessage(
+                                                'Üzv qrupdan çıxarıldı.');
+                                          }
+                                        }
+                                      } catch (e) {
+                                        if (mounted) {
+                                          _showMessage(
+                                            e.toString().replaceFirst(
+                                                'Exception: ', ''),
+                                            error: true,
+                                          );
+                                        }
+                                      }
+                                    },
+                                    itemBuilder: (_) => [
+                                      if (isCreator && !targetIsAdmin)
+                                        const PopupMenuItem(
+                                          value: 'promote',
+                                          child: Text('Admin təyin et'),
+                                        ),
+                                      if (isCreator && targetIsAdmin)
+                                        const PopupMenuItem(
+                                          value: 'demote',
+                                          child: Text('Adminlikdən çıxar'),
+                                        ),
+                                      const PopupMenuItem(
+                                        value: 'remove',
+                                        child: Text('Qrupdan çıxar'),
+                                      ),
+                                    ],
+                                  )
+                                : (targetIsAdmin
+                                    ? const Icon(Icons.shield_rounded,
+                                        color: Color(0xFFB69CFF))
+                                    : null),
                           ),
                         );
                       },
@@ -293,6 +401,51 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
         'Üzvləri yükləmək mümkün olmadı: $e',
         error: true,
       );
+    }
+  }
+
+  Future<void> _addGroupMember() async {
+    final controller = TextEditingController();
+    final uid = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF151A2E),
+        title:
+            const Text('Üzv əlavə et', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: controller,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(
+            labelText: 'İstifadəçi UID-si',
+            labelStyle: TextStyle(color: Colors.white70),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Ləğv et'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Əlavə et'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (uid == null || uid.trim().isEmpty || !mounted) return;
+    try {
+      await GroupService.instance.addGroupMember(
+        groupId: widget.groupId,
+        memberUid: uid,
+      );
+      if (mounted) _showMessage('Üzv qrupa əlavə edildi.');
+    } catch (e) {
+      if (mounted) {
+        _showMessage(e.toString().replaceFirst('Exception: ', ''), error: true);
+      }
     }
   }
 
@@ -425,6 +578,26 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
               );
             },
           ),
+          StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance
+                .collection('groups')
+                .doc(widget.groupId)
+                .snapshots(),
+            builder: (context, snapshot) {
+              final isCreator = snapshot.data?.data()?['createdBy'] ==
+                  GroupService.instance.currentUid;
+              if (!isCreator) return const SizedBox.shrink();
+
+              return IconButton(
+                tooltip: 'Qrupu sil',
+                onPressed: _deleteGroup,
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Colors.redAccent,
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Qrup üzvləri',
             onPressed: _showMembers,
@@ -508,13 +681,28 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
                     );
                   }
 
-                  final messages = documents.map((data) {
-                    return ChatMessage.fromFirestore(
-                      data['id']?.toString() ?? '',
-                      data,
-                      GroupService.instance.currentUid,
-                    );
-                  }).toList();
+                  final currentUid = GroupService.instance.currentUid;
+
+                  final messages = documents
+                      .where((data) {
+                        final hidden = List<String>.from(
+                          data['deletedFor'] ?? const [],
+                        );
+                        return !hidden.contains(currentUid);
+                      })
+                      .map((data) => ChatMessage.fromFirestore(
+                            data['id']?.toString() ?? '',
+                            data,
+                            currentUid,
+                          ))
+                      .toList();
+
+                  messages.sort((a, b) {
+                    if (a.isPinned != b.isPinned) {
+                      return a.isPinned ? -1 : 1;
+                    }
+                    return a.createdAt.compareTo(b.createdAt);
+                  });
 
                   return ListView.builder(
                     padding: const EdgeInsets.symmetric(
@@ -544,6 +732,31 @@ class _GroupConversationScreenState extends State<GroupConversationScreen> {
                                 }
                               }
                             : null,
+                        onDeleteForMe: () async {
+                          try {
+                            await GroupService.instance.deleteGroupMessageForMe(
+                              groupId: widget.groupId,
+                              messageId: message.id,
+                            );
+                          } catch (e) {
+                            if (!mounted) return;
+                            _showMessage(
+                              e.toString(),
+                              error: true,
+                            );
+                          }
+                        },
+                        onPin: () async {
+                          try {
+                            await GroupService.instance.pinGroupMessage(
+                              groupId: widget.groupId,
+                              messageId: message.id,
+                            );
+                          } catch (e) {
+                            if (!mounted) return;
+                            _showMessage(e.toString(), error: true);
+                          }
+                        },
                         onReply: () {
                           _showMessage('Cavab: ${message.text}');
                         },

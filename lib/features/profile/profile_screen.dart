@@ -8,6 +8,7 @@ import 'package:image_cropper/image_cropper.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_background.dart';
 import '../../services/profile_service.dart';
+import '../../services/auth_service.dart';
 import '../creator/screens/creator_users_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -78,8 +79,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       if (picked == null || !mounted) return;
 
+      final sourceFile = File(picked.path);
+      if (!await sourceFile.exists()) {
+        throw Exception('Seçilmiş şəkil faylı tapılmadı.');
+      }
+
       final cropped = await ImageCropper().cropImage(
-        sourcePath: picked.path,
+        sourcePath: sourceFile.path,
         aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
         uiSettings: [
           AndroidUiSettings(
@@ -357,12 +363,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _confirmLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hesabdan çıxış'),
+        content: const Text('Hesabınızdan çıxmaq istədiyinizə əminsiniz?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Ləğv et'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Çıxış et'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await AuthService().logout();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Çıxış zamanı xəta: $e')),
+      );
+    }
+  }
+
   void _showAbout() {
     showAboutDialog(
       context: context,
       applicationName: 'Core Connect',
       applicationVersion: '1.0.0',
-      applicationLegalese: '© 2026 Core Connect',
+      applicationLegalese: 'Müəllif: Maarif Məmmədov\n© 2026 Core Connect',
     );
   }
 
@@ -560,6 +597,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onTap: _showCreatorSettings,
                       iconColor: const Color(0xFFFFC66D),
                     ),
+                  _profileOption(
+                    icon: Icons.logout_rounded,
+                    title: 'Hesabdan çıxış',
+                    subtitle: 'Core Connect hesabından çıxın',
+                    onTap: _confirmLogout,
+                    iconColor: const Color(0xFFFF7777),
+                  ),
                   const SizedBox(height: 16),
                   const Padding(
                     padding: EdgeInsets.only(left: 4, bottom: 12),

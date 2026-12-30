@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum MessageType {
@@ -18,8 +17,12 @@ class ChatMessage {
   final MessageType type;
   final bool isMine;
   final bool isRead;
+  final bool isPinned;
   final String? filePath;
   final String? fileUrl;
+  final Map<String, String> reactions;
+  final List<String> deletedFor;
+  final bool isDeleted;
 
   const ChatMessage({
     required this.id,
@@ -29,8 +32,12 @@ class ChatMessage {
     this.type = MessageType.text,
     this.isMine = false,
     this.isRead = false,
+    this.isPinned = false,
     this.filePath,
     this.fileUrl,
+    this.reactions = const {},
+    this.deletedFor = const [],
+    this.isDeleted = false,
   });
 
   Map<String, dynamic> toJson() {
@@ -41,6 +48,8 @@ class ChatMessage {
       'type': type.name,
       'isRead': isRead,
       'fileUrl': fileUrl,
+      'deletedFor': deletedFor,
+      'isDeleted': isDeleted,
     };
   }
 
@@ -71,7 +80,13 @@ class ChatMessage {
       ),
       isMine: data['senderId'] == currentUid,
       isRead: data['isRead'] as bool? ?? false,
+      isPinned: data['isPinned'] as bool? ?? false,
       fileUrl: data['fileUrl'] as String?,
+      reactions: Map<String, String>.from(
+        data['reactions'] is Map ? data['reactions'] : {},
+      ),
+      deletedFor: List<String>.from(data['deletedFor'] ?? const []),
+      isDeleted: data['isDeleted'] == true,
     );
   }
 }

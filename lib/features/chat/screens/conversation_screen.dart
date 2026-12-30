@@ -1,3 +1,6 @@
+import '../../../services/contact_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -10,6 +13,7 @@ import '../widgets/message_bubble.dart';
 import '../widgets/message_input.dart';
 import '../../calls/screens/voice_call_screen.dart';
 import '../../calls/screens/video_call_screen.dart';
+import '../../profile/public_profile_screen.dart';
 
 class ConversationScreen extends StatefulWidget {
   final String contactUid;
@@ -26,6 +30,89 @@ class ConversationScreen extends StatefulWidget {
 }
 
 class _ConversationScreenState extends State<ConversationScreen> {
+  bool _contactPromptScheduled = false;
+
+  Future<void> _askToAddContactIfNeeded(List<ChatMessage> messages) async {
+    if (_contactPromptScheduled ||
+        !messages.any((message) => message.senderId == widget.contactUid)) {
+      return;
+    }
+
+    _contactPromptScheduled = true;
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'contact_prompted_${widget.contactUid}';
+
+    if (prefs.getBool(key) == true || !mounted) return;
+
+    final uid = chatService.currentUid;
+    final contactRef = FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('contacts')
+        .doc(widget.contactUid);
+
+    final contact = await contactRef.get();
+    if (contact.exists) {
+      await prefs.setBool(key, true);
+      return;
+    }
+
+    await prefs.setBool(key, true);
+    if (!mounted) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+
+      final add = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Kontaktlara əlavə et?'),
+          content: Text(
+            '${widget.contactName} sizi ilk dəfə yazıb. '
+            'Bu şəxsi kontaktlara əlavə etmək istəyirsiniz?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Xeyr'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Bəli'),
+            ),
+          ],
+        ),
+      );
+
+      if (add != true || !mounted) return;
+
+      try {
+        final profile = await FirebaseFirestore.instance
+            .collection('publicProfiles')
+            .doc(widget.contactUid)
+            .get();
+
+        final publicId = profile.data()?['publicId'] as String?;
+        if (publicId == null || publicId.isEmpty) {
+          throw Exception('İstifadəçinin public ID-si tapılmadı.');
+        }
+
+        await ContactService.instance.addContactByPublicId(publicId);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Kontakt əlavə edildi.')),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Kontakt əlavə edilmədi: $e')),
+          );
+        }
+      }
+    });
+  }
+
   final ChatService chatService = ChatService.instance;
 
   Future<void> sendMessage(String text) async {
@@ -104,6 +191,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
       );
     } catch (e) {
       if (mounted) _showError(e);
+    }
+  }
+
+  Future<void> deleteMessageForMe(ChatMessage message) async {
+    try {
+      await chatService.deleteMessageForMe(
+        contactUid: widget.contactUid,
+        messageId: message.id,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showError(e);
     }
   }
 
@@ -192,57 +291,70 @@ class _ConversationScreenState extends State<ConversationScreen> {
         backgroundColor: Colors.black.withValues(alpha: 0.12),
         elevation: 0,
         titleSpacing: 0,
-        title: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFF9B72F5),
-                    Color(0xFF3B70B8),
+        title: InkWell(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => PublicProfileScreen(
+                  contactUid: widget.contactUid,
+                  contactName: widget.contactName,
+                ),
+              ),
+            );
+          },
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      Color(0xFF9B72F5),
+                      Color(0xFF3B70B8),
+                    ],
+                  ),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF8B5CF6).withValues(alpha: 0.25),
+                      blurRadius: 12,
+                    ),
                   ],
                 ),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF8B5CF6).withValues(alpha: 0.25),
-                    blurRadius: 12,
-                  ),
-                ],
+                child: const Icon(
+                  Icons.person_rounded,
+                  color: Colors.white,
+                ),
               ),
-              child: const Icon(
-                Icons.person_rounded,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.contactName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.contactName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  const Text(
-                    'Core Connect',
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 11,
+                    const Text(
+                      'Core Connect',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 11,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           _callButton(
@@ -282,7 +394,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     );
                   }
 
-                  final messages = snapshot.data ?? [];
+                  final messages = List<ChatMessage>.from(snapshot.data ?? []);
+                  messages.sort((a, b) {
+                    if (a.isPinned != b.isPinned) {
+                      return a.isPinned ? -1 : 1;
+                    }
+                    return a.createdAt.compareTo(b.createdAt);
+                  });
+                  _askToAddContactIfNeeded(messages);
 
                   if (messages.isEmpty) {
                     return Center(
@@ -340,7 +459,37 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         onDelete: message.isMine
                             ? () => deleteMessage(message)
                             : null,
+                        onDeleteForMe: () => deleteMessageForMe(message),
+                        onPin: () async {
+                          try {
+                            await chatService.pinMessage(
+                              contactUid: widget.contactUid,
+                              messageId: message.id,
+                            );
+                          } catch (e) {
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Bərkitmə alınmadı: $e')),
+                            );
+                          }
+                        },
                         onReply: () => replyToMessage(message),
+                        onReact: (emoji) async {
+                          try {
+                            await chatService.setMessageReaction(
+                              contactUid: widget.contactUid,
+                              messageId: message.id,
+                              emoji: emoji,
+                            );
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text('Reaksiya göndərilmədi: $e')),
+                              );
+                            }
+                          }
+                        },
                       );
                     },
                   );

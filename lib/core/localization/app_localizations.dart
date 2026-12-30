@@ -1,5 +1,14 @@
 
+import 'package:flutter/widgets.dart';
+
 class AppLocalizations {
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
   final String languageCode;
 
   AppLocalizations(this.languageCode);
@@ -18,6 +27,11 @@ class AppLocalizations {
       'cancel': 'Ləğv et',
       'empty': 'Hələ söhbət yoxdur',
       'language': 'Dil',
+      'groups': 'Qruplar',
+      'announcements': 'Elanlar',
+      'addContact': 'Kontakt əlavə et',
+      'loadError': 'Söhbətlər yüklənmədi',
+      'checkInternet': 'İnternet bağlantınızı yoxlayın.',
     },
     'en': {
       'appName': 'Core Connect',
@@ -32,6 +46,11 @@ class AppLocalizations {
       'cancel': 'Cancel',
       'empty': 'No chats yet',
       'language': 'Language',
+      'groups': 'Groups',
+      'announcements': 'Announcements',
+      'addContact': 'Add contact',
+      'loadError': 'Chats could not be loaded',
+      'checkInternet': 'Check your internet connection.',
     },
     'tr': {
       'appName': 'Core Connect',
@@ -46,6 +65,11 @@ class AppLocalizations {
       'cancel': 'İptal',
       'empty': 'Henüz sohbet yok',
       'language': 'Dil',
+      'groups': 'Gruplar',
+      'announcements': 'Duyurular',
+      'addContact': 'Kişi ekle',
+      'loadError': 'Sohbetler yüklenemedi',
+      'checkInternet': 'İnternet bağlantınızı kontrol edin.',
     },
     'ru': {
       'appName': 'Core Connect',
@@ -60,6 +84,11 @@ class AppLocalizations {
       'cancel': 'Отмена',
       'empty': 'Пока нет чатов',
       'language': 'Язык',
+      'groups': 'Группы',
+      'announcements': 'Объявления',
+      'addContact': 'Добавить контакт',
+      'loadError': 'Не удалось загрузить чаты',
+      'checkInternet': 'Проверьте подключение к интернету.',
     },
     'es': {
       'appName': 'Core Connect',
@@ -74,6 +103,11 @@ class AppLocalizations {
       'cancel': 'Cancelar',
       'empty': 'Todavía no hay chats',
       'language': 'Idioma',
+      'groups': 'Grupos',
+      'announcements': 'Anuncios',
+      'addContact': 'Añadir contacto',
+      'loadError': 'No se pudieron cargar los chats',
+      'checkInternet': 'Comprueba tu conexión a internet.',
     },
   };
 
@@ -82,4 +116,21 @@ class AppLocalizations {
         translations['en']![key] ??
         key;
   }
+}
+
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) =>
+      ['az', 'en', 'tr', 'ru', 'es'].contains(locale.languageCode);
+
+  @override
+  Future<AppLocalizations> load(Locale locale) async =>
+      AppLocalizations(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
 }

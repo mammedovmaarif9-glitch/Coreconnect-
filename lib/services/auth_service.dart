@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -69,6 +70,25 @@ class AuthService {
   }
 
   Future<void> logout() async {
+    final user = _auth.currentUser;
+
+    if (user != null) {
+      try {
+        final userRef = _firestore.collection('users').doc(user.uid);
+        final snapshot = await userRef.get();
+        final token = snapshot.data()?['fcmToken'] as String?;
+
+        if (token != null && token.isNotEmpty) {
+          await userRef.set({
+            'fcmTokens': FieldValue.arrayRemove([token]),
+            'fcmToken': FieldValue.delete(),
+          }, SetOptions(merge: true));
+        }
+      } catch (e) {
+        debugPrint('FCM token cleanup error: $e');
+      }
+    }
+
     await _auth.signOut();
   }
 }

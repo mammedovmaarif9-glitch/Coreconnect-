@@ -21,6 +21,8 @@ class VideoCallScreen extends StatefulWidget {
 }
 
 class _VideoCallScreenState extends State<VideoCallScreen> {
+  bool _isEnding = false;
+
   final CallService _callService = CallService.instance;
   final RTCVideoRenderer _localRenderer = RTCVideoRenderer();
   final RTCVideoRenderer _remoteRenderer = RTCVideoRenderer();
@@ -33,6 +35,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
   void initState() {
     super.initState();
     _callService.connectionStateNotifier.addListener(_onConnectionStateChanged);
+    _callService.remoteEndedNotifier.addListener(_onRemoteEnded);
     _initializeCall();
   }
 
@@ -89,14 +92,30 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     _remoteRenderer.srcObject = _callService.remoteStreamNotifier.value;
   }
 
+  void _onRemoteEnded() {
+    if (!mounted || _isEnding) return;
+
+    if (_callService.remoteEndedNotifier.value) {
+      _isEnding = true;
+      Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _endCall() async {
+    if (_isEnding) return;
+
+    _isEnding = true;
     await _callService.endCall();
-    if (mounted) Navigator.pop(context);
+
+    if (mounted) {
+      Navigator.pop(context);
+    }
   }
 
   @override
   void dispose() {
     _callService.connectionStateNotifier.removeListener(_onConnectionStateChanged);
+    _callService.remoteEndedNotifier.removeListener(_onRemoteEnded);
     _callService.localStreamNotifier.removeListener(_updateLocalStream);
     _callService.remoteStreamNotifier.removeListener(_updateRemoteStream);
     _localRenderer.dispose();

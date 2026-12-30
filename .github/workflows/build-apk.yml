@@ -1,0 +1,48 @@
+name: Build CoreConnect APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+
+      - name: Configure Firebase
+        env:
+          FIREBASE_CONFIG: ${{ secrets.CORECONNECT_FIREBASE_CONFIG }}
+        run: |
+          test -n "$FIREBASE_CONFIG" || {
+            echo "Firebase secret is missing"
+            exit 1
+          }
+          printf '%s' "$FIREBASE_CONFIG" > android/app/google-services.json
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoreConnect-Release-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

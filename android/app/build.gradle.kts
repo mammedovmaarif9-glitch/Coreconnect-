@@ -8,12 +8,13 @@ plugins {
 
 android {
     namespace = "com.example.core_connect"
-    compileSdk = flutter.compileSdkVersion
-    ndkVersion = "31.0.16996043"
+    compileSdk = 37
+    ndkVersion = "31.0.16996043-beta1"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -42,3 +43,7 @@ flutter {
     source = "../.."
 }
 
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+}

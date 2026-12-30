@@ -255,11 +255,14 @@ class _MessageInputState extends State<MessageInput> {
                         ])
                       : TextField(
                           controller: controller,
+                          style: const TextStyle(color: Color(0xFF172033), fontSize: 15),
+                          cursorColor: AppTheme.primary,
                           minLines: 1,
                           maxLines: 5,
                           textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(
                             hintText: 'Mesaj yaz...',
+                            hintStyle: const TextStyle(color: Color(0xFF64748B)),
                             filled: true,
                             fillColor: const Color(0xFFF1F5F9),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
