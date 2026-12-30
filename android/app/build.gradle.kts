@@ -9,7 +9,7 @@ plugins {
 android {
     namespace = "com.example.core_connect"
     compileSdk = 37
-    ndkVersion = "31.0.16996043-beta1"
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
